@@ -26,6 +26,13 @@ import {
 } from 'recharts';
 import { useAuth } from '../context/AuthContext';
 import { DEMO_PACKAGES, isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  countOpenTicketsFromList,
+  fetchOpenTicketsCount,
+  IT_TICKETS_STORAGE_KEY,
+  IT_TICKETS_UPDATED_EVENT,
+  readLocalTickets,
+} from '../lib/ticketsService';
 
 interface ITDashboardViewProps {
   onNavigate: (tab: string) => void;
@@ -47,7 +54,9 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
   const [todaysActiveUsers, setTodaysActiveUsers] = useState(0);
   const [activePackagesCount, setActivePackagesCount] = useState(0);
   const [registeredInternsCount, setRegisteredInternsCount] = useState(0);
-  const [pendingTicketsCount, setPendingTicketsCount] = useState(0);
+  const [pendingTicketsCount, setPendingTicketsCount] = useState<number>(() =>
+    countOpenTicketsFromList(readLocalTickets())
+  );
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -62,18 +71,19 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
+    const [openTicketsCount] = await Promise.all([
+      fetchOpenTicketsCount(),
+    ]);
+    setPendingTicketsCount(openTicketsCount);
+
     if (isSupabaseConfigured) {
       try {
-        const [pkgRes, attRes, ticketRes, regRes] = await Promise.all([
+        const [pkgRes, attRes, regRes] = await Promise.all([
           supabase.from('packages').select('id', { count: 'exact', head: true }),
           supabase
             .from('staff_attendance')
             .select('id', { count: 'exact', head: true })
-            .eq('attendance_date', todayStr),
-          supabase
-            .from('it_tickets')
-            .select('id', { count: 'exact', head: true })
-            .eq('status', 'Pending'),
+            .eq('date', todayStr),
           supabase
             .from('registrations')
             .select('id', { count: 'exact', head: true })
@@ -82,7 +92,6 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
 
         setActivePackagesCount(pkgRes.count ?? DEMO_PACKAGES.length);
         setTodaysActiveUsers(attRes.count ?? usersList.filter((u) => u.is_active !== false).length);
-        setPendingTicketsCount(ticketRes.count ?? 0);
         setRegisteredInternsCount(Math.max(userInternCount, regRes.count ?? 0));
       } catch (err) {
         console.warn('IT dashboard telemetry fallback:', err);
@@ -103,6 +112,33 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
   useEffect(() => {
     void loadTelemetry();
   }, [usersList.length]);
+
+  useEffect(() => {
+    const syncTickets = () => {
+      void fetchOpenTicketsCount().then(setPendingTicketsCount);
+    };
+    const handleEvent = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (typeof detail?.openCount === 'number') {
+        setPendingTicketsCount(detail.openCount);
+      } else {
+        syncTickets();
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === IT_TICKETS_STORAGE_KEY) {
+        setPendingTicketsCount(countOpenTicketsFromList(readLocalTickets()));
+      }
+    };
+    window.addEventListener(IT_TICKETS_UPDATED_EVENT, handleEvent);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', syncTickets);
+    return () => {
+      window.removeEventListener(IT_TICKETS_UPDATED_EVENT, handleEvent);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', syncTickets);
+    };
+  }, []);
 
   const totalStaffUsers = useMemo(
     () =>
@@ -196,10 +232,11 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
     {
       id: 'it_tickets',
       label: 'Tickets Raised',
-      subtitle: pendingTicketsCount > 0 ? `${pendingTicketsCount} pending` : 'Support queue',
+      subtitle: pendingTicketsCount > 0 ? `${pendingTicketsCount} open in queue` : 'Support queue',
       icon: LifeBuoy,
       bg: 'bg-sky-50 text-sky-600',
       hoverBorder: 'hover:border-sky-200',
+      badge: pendingTicketsCount > 0 ? (pendingTicketsCount > 99 ? '99+' : pendingTicketsCount) : undefined,
     },
     {
       id: 'roles_management',
@@ -406,6 +443,17 @@ export const ITDashboardView: React.FC<ITDashboardViewProps> = ({ onNavigate }) 
                     {item.subtitle}
                   </p>
                 </div>
+                {item.badge !== undefined && (
+                  <span
+                    className="relative flex items-center justify-center shrink-0"
+                    title={`${item.badge} open ticket${item.badge === 1 ? '' : 's'} raised`}
+                  >
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-60" />
+                    <span className="relative min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-600 text-white text-[11px] font-black flex items-center justify-center shadow-xs">
+                      {item.badge}
+                    </span>
+                  </span>
+                )}
                 <ChevronRight
                   size={18}
                   className="text-slate-300 group-hover:text-blue-500 transition-colors shrink-0"

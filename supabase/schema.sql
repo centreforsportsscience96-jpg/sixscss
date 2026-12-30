@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     initial_password VARCHAR(255),
     is_active BOOLEAN DEFAULT TRUE,
     is_suspended BOOLEAN DEFAULT FALSE,
-    ams_permission BOOLEAN DEFAULT TRUE,
+    -- ams_permission removed (AMS out of scope; see migration 20261222000200_drop_ams_column.sql)
     centre_head_permission BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()

@@ -329,9 +329,6 @@ export const PhysioPrintView: React.FC<PhysioPrintViewProps> = ({
         <div className="max-w-md mx-auto mt-16 bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 space-y-4 no-print">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                Legacy #physio-print-options
-              </p>
               <h3 className="text-lg font-black text-slate-900">Print Report Options</h3>
             </div>
             <button

@@ -24,38 +24,39 @@ import {
 } from 'lucide-react';
 import { 
   DEMO_DEPARTMENTS, 
-  DEMO_LEAVE_REQUESTS, 
   DEMO_TRANSFERS, 
   DEMO_MEETINGS, 
   DEMO_PROMOTIONS,
   DEMO_SESSIONS,
-  resolveExistingUserName,
-  usersToStaffList
+  resolveExistingUserName
 } from '../lib/supabase';
 import { 
   Department, 
-  LeaveRequest, 
   TransferRequest, 
   CrossDepartmentMeeting, 
   PromotionRecord,
   SpecialistDepartmentMapping,
   SessionAllocation
 } from '../types';
-import { apiGetTable, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { apiGetTable, apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
+import { LeaveRow, leaveStatus } from '../lib/leaveRequests';
+import { hydrateSessionAllocations } from '../lib/sessionHydration';
 import { 
-  loadSpecialistDepartmentMappings, 
+  ensureStaffRecord,
   assignSpecialistToDepartment, 
-  deactivateDepartmentMapping, 
-  detectLeaveAppointmentConflicts 
+  deactivateDepartmentMapping
 } from '../lib/departmentManagement';
-import { AppointmentReassignmentModal } from '../components/AppointmentReassignmentModal';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { ChangeSpecialistModal } from '../components/AppointmentChangeModals';
 import { readLocalRecords, writeLocalRecords, STORAGE_KEYS } from '../lib/departmentHelpers';
 
 export interface ManagementViewProps {
-  initialTab?: 'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions';
+  initialTab?: 'departments' | 'mappings' | 'transfers' | 'meetings' | 'promotions';
+  onNavigate?: (tab: string) => void;
 }
 
-export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'departments' }) => {
+export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'departments', onNavigate }) => {
   const { 
     role, 
     departmentsList, 
@@ -66,7 +67,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
     addRole,
     usersList 
   } = useAuth();
-  const [activeTab, setActiveTab] = useState<'departments' | 'mappings' | 'leaves' | 'transfers' | 'meetings' | 'promotions'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'departments' | 'mappings' | 'transfers' | 'meetings' | 'promotions'>(initialTab);
 
   useEffect(() => {
     if (initialTab) {
@@ -76,18 +77,30 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
 
   // State
   const departments = departmentsList || DEMO_DEPARTMENTS;
-  const staffList = useMemo(() => usersToStaffList(usersList), [usersList]);
-  const [leaves, setLeaves] = useState<LeaveRequest[]>(DEMO_LEAVE_REQUESTS);
+  // IT sets departments per user in User & Access; the other roles here have no menu entry for that page
+  const managesUsers = role === 'IT Support';
+  const { staffList, staffRows: staffDirectory, mappings, reload: reloadStaff } = useSpecialistStaff();
+  /** null until loaded, or when it could not be loaded */
+  const [pendingLeaves, setPendingLeaves] = useState<number | null>(null);
   const [transfers, setTransfers] = useState<TransferRequest[]>(DEMO_TRANSFERS);
   const [meetings, setMeetings] = useState<CrossDepartmentMeeting[]>(DEMO_MEETINGS);
   const [promotions, setPromotions] = useState<PromotionRecord[]>(DEMO_PROMOTIONS);
-  const [mappings, setMappings] = useState<SpecialistDepartmentMapping[]>([]);
-  const [sessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [rawSessions, setSessions] = useState<SessionAllocation[]>([]);
+  const [sessionRegistrations, setSessionRegistrations] = useState<any[]>([]);
+  const sessions = useMemo<SessionAllocation[]>(
+    () =>
+      hydrateSessionAllocations(rawSessions, {
+        registrations: sessionRegistrations,
+        staff: staffDirectory,
+        departments,
+      }),
+    [rawSessions, sessionRegistrations, staffDirectory, departments]
+  );
   const [reassignModalSession, setReassignModalSession] = useState<SessionAllocation | null>(null);
   const [showAddMappingModal, setShowAddMappingModal] = useState(false);
   const [newMappingForm, setNewMappingForm] = useState({
-    staff_id: 1,
-    department_id: DEMO_DEPARTMENTS[0]?.id || 1,
+    staff_id: 0,
+    department_id: 0,
     is_primary: false,
     can_create_reports: true,
     can_view_department_analytics: true,
@@ -97,6 +110,9 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
   // Load meetings, promotions, and transfers from Supabase
   useEffect(() => {
     let isMounted = true;
+    apiGetTableResult<LeaveRow>('leave_requests').then((res) => {
+      if (isMounted && res.success) setPendingLeaves(res.data.filter((l) => leaveStatus(l) === 'pending').length);
+    });
     apiGetTable('cross_department_meetings').then((dbMtgs) => {
       if (dbMtgs && dbMtgs.length > 0 && isMounted) {
         setMeetings(dbMtgs);
@@ -136,7 +152,9 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
       }
     }).catch(err => console.warn('Could not load transfers from DB:', err));
 
-    loadSpecialistDepartmentMappings().then(setMappings);
+    apiGetTable('registrations').then((rows) => {
+      if (isMounted) setSessionRegistrations(rows || []);
+    }).catch(err => console.warn('Could not load registrations from DB:', err));
     apiGetTable('session_allocations').then((dbSessions) => {
       if (dbSessions && dbSessions.length > 0 && isMounted) {
         setSessions(dbSessions);
@@ -431,55 +449,41 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
     reason: ''
   });
 
-  const handleLeaveAction = (id: number, action: 'Approved' | 'Rejected') => {
-    const target = leaves.find(l => l.id === id);
-    setLeaves(leaves.map(l => l.id === id ? { ...l, status: action } : l));
-    apiUpdateRecord('leave_requests', id, { status: action }).catch(err => console.warn('Supabase leave update note:', err));
-
-    if (action === 'Approved' && target) {
-      const staff = staffList.find(s => s.full_name === target.staff_name || s.id === (target as any).staff_id) || staffList[0];
-      const { affectedSessions, updatedSessions } = detectLeaveAppointmentConflicts({
-        staffId: staff.id,
-        startDate: target.start_date,
-        endDate: target.end_date,
-        allSessions: sessions
-      });
-
-      if (affectedSessions.length > 0) {
-        setSessions(updatedSessions);
-        writeLocalRecords('sixs_sessions_v1', updatedSessions);
-        setSuccessToast(`Leave Approved. ⚠️ ${affectedSessions.length} upcoming appointment(s) flagged as 'Reassignment Required'!`);
-      } else {
-        setSuccessToast(`Leave Approved for ${target.staff_name}. No overlapping appointments found.`);
-      }
-    } else {
-      setSuccessToast(`Leave request ${action.toLowerCase()} for ${target?.staff_name || 'Staff'}.`);
-    }
-  };
-
   const handleCreateMapping = async (e: React.FormEvent) => {
     e.preventDefault();
     const dept = departments.find(d => d.id === Number(newMappingForm.department_id));
-    const created = await assignSpecialistToDepartment({
-      staff_id: Number(newMappingForm.staff_id),
-      department_id: Number(newMappingForm.department_id),
-      department_name: dept?.name,
+    const specialist = staffList.find(s => s.id === Number(newMappingForm.staff_id));
+    if (!dept || !specialist) {
+      alert('Choose a specialist and a department.');
+      return;
+    }
+    try {
+      await assignSpecialistToDepartment({
+      staff_id: await ensureStaffRecord(specialist),
+      department_id: Number(dept.id),
+      department_name: dept.name,
       is_primary: newMappingForm.is_primary,
       can_create_reports: newMappingForm.can_create_reports,
       can_view_department_analytics: newMappingForm.can_view_department_analytics,
       is_department_hod: newMappingForm.is_department_hod,
       actor_name: role,
       actor_role: role
-    });
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Could not save the department assignment.');
+      await reloadStaff();
+      return;
+    }
 
-    const refreshed = await loadSpecialistDepartmentMappings();
-    setMappings(refreshed);
+    await reloadStaff();
     setShowAddMappingModal(false);
     setSuccessToast(`Specialist mapped to ${dept?.name || 'department'} successfully.`);
   };
 
   const handleDeactivateMapping = async (mapping: SpecialistDepartmentMapping) => {
-    const res = await deactivateDepartmentMapping({
+    let res: Awaited<ReturnType<typeof deactivateDepartmentMapping>>;
+    try {
+      res = await deactivateDepartmentMapping({
       mapping_id: mapping.id,
       staff_id: mapping.staff_id,
       department_id: mapping.department_id,
@@ -487,11 +491,43 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
       actor_name: role,
       actor_role: role,
       reason: 'Admin deactivated specialist department mapping'
-    });
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Could not save the department assignment.');
+      return;
+    }
 
-    const refreshed = await loadSpecialistDepartmentMappings();
-    setMappings(refreshed);
+    await reloadStaff();
     setSuccessToast(res.message);
+  };
+
+  // Reactivates a removed department, or makes an existing one the primary
+  const handleUpdateMapping = async (mapping: SpecialistDepartmentMapping, makePrimary: boolean) => {
+    try {
+      await assignSpecialistToDepartment({
+        staff_id: mapping.staff_id,
+        department_id: mapping.department_id,
+        department_name: mapping.department_name,
+        is_primary: makePrimary,
+        actor_name: role,
+        actor_role: role
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Could not save the department assignment.');
+    }
+    await reloadStaff();
+  };
+
+  const openMappingModal = (staffId: number) => {
+    setNewMappingForm({
+      staff_id: staffId,
+      department_id: 0,
+      is_primary: false,
+      can_create_reports: true,
+      can_view_department_analytics: true,
+      is_department_hod: false
+    });
+    setShowAddMappingModal(true);
   };
 
   const handleTransferAction = (id: number, action: 'Approved' | 'Rejected') => {
@@ -580,7 +616,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
             Centre Head & Department Governance
           </h2>
           <p className="text-2xs text-slate-500 mt-0.5">
-            Specialist leave approvals, multi-disciplinary case conferences, patient transfer oversight, and staff promotions
+            Multi-disciplinary case conferences, patient transfer oversight, and staff promotions
           </p>
         </div>
 
@@ -599,7 +635,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
           {activeTab === 'mappings' && (
             <button
               type="button"
-              onClick={() => setShowAddMappingModal(true)}
+              onClick={() => openMappingModal(0)}
               className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs hover:shadow transition flex items-center gap-1.5 active:scale-95"
             >
               <Plus className="w-4 h-4" />
@@ -644,7 +680,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
           Departments & HODs ({departments.length})
         </button>
 
-        <button
+        {!managesUsers && <button
           onClick={() => setActiveTab('mappings')}
           className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
             activeTab === 'mappings'
@@ -654,19 +690,18 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
         >
           <ShieldCheck className="w-4 h-4" />
           Specialist Mappings ({mappings.filter(m => m.is_active).length} Active)
-        </button>
+        </button>}
 
-        <button
-          onClick={() => setActiveTab('leaves')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
-            activeTab === 'leaves'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Clock className="w-4 h-4" />
-          Specialist Leave Approvals ({leaves.filter(l => l.status === 'Pending').length} Pending)
-        </button>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={() => onNavigate('leave_requests')}
+            className="px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+          >
+            <Clock className="w-4 h-4" />
+            Leave Requests{pendingLeaves === null ? '' : ` (${pendingLeaves} waiting)`}
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('transfers')}
@@ -737,7 +772,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {departments.map(dept => {
-              const specialists = staffList.filter(s => s.primary_department_id === dept.id);
+              const specialists = staffList.filter(s => staffWorksInDepartment(s, dept.id));
               const isActive = dept.is_active !== false;
 
               return (
@@ -903,7 +938,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
             </div>
             <button
               type="button"
-              onClick={() => setShowAddMappingModal(true)}
+              onClick={() => openMappingModal(0)}
               className="px-3.5 py-2 bg-[#005af5] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center justify-center gap-1.5 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -935,7 +970,11 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                       </td>
                       <td className="px-5 py-3.5">
                         {staffMappings.length === 0 ? (
-                          <span className="text-3xs text-amber-600 italic">No departments mapped</span>
+                          <span className="text-3xs text-amber-600 italic">
+                            {stf.primary_department_id > 0
+                              ? `${departments.find(d => d.id === stf.primary_department_id)?.name || `Dept #${stf.primary_department_id}`} (default, please confirm)`
+                              : 'No departments assigned: cannot be booked yet'}
+                          </span>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
                             {staffMappings.map((m) => (
@@ -944,13 +983,23 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                                 className={`px-2.5 py-1 rounded-xl text-3xs font-bold border flex items-center gap-1.5 ${
                                   !m.is_active
                                     ? 'bg-slate-100 text-slate-400 border-slate-200 line-through'
-                                    : m.is_primary
+                                    : Number(m.department_id) === stf.primary_department_id
                                     ? 'bg-blue-50 text-blue-700 border-blue-200'
                                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 }`}
                               >
-                                <span>{m.department_name || `Dept #${m.department_id}`}</span>
-                                {m.is_primary && (
+                                <span>{m.department_name || departments.find(d => d.id === m.department_id)?.name || `Dept #${m.department_id}`}</span>
+                                {m.is_active && Number(m.department_id) !== stf.primary_department_id && (
+                                  <button
+                                    type="button"
+                                    title="Make this the primary department"
+                                    onClick={() => void handleUpdateMapping(m, true)}
+                                    className="text-emerald-800 hover:underline"
+                                  >
+                                    Make primary
+                                  </button>
+                                )}
+                                {m.is_active && Number(m.department_id) === stf.primary_department_id && (
                                   <span className="px-1 py-0.2 rounded bg-blue-200 text-blue-800 text-[9px] font-black uppercase">
                                     Primary
                                   </span>
@@ -978,15 +1027,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                                   <button
                                     type="button"
                                     title="Reactivate mapping"
-                                    onClick={() =>
-                                      assignSpecialistToDepartment({
-                                        staff_id: m.staff_id,
-                                        department_id: m.department_id,
-                                        department_name: m.department_name,
-                                        actor_name: role,
-                                        actor_role: role
-                                      }).then(() => loadSpecialistDepartmentMappings().then(setMappings))
-                                    }
+                                    onClick={() => void handleUpdateMapping(m, false)}
                                     className="ml-1 text-blue-600 font-bold hover:underline"
                                   >
                                     Reactivate
@@ -1000,13 +1041,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                       <td className="px-5 py-3.5 text-right">
                         <button
                           type="button"
-                          onClick={() => {
-                            setNewMappingForm((prev) => ({
-                              ...prev,
-                              staff_id: stf.id
-                            }));
-                            setShowAddMappingModal(true);
-                          }}
+                          onClick={() => openMappingModal(stf.id)}
                           className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-2xs font-bold transition inline-flex items-center gap-1"
                         >
                           <Plus className="w-3 h-3" /> Map Dept
@@ -1018,126 +1053,6 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------- */}
-      {/* TAB 2: SPECIALIST LEAVE REQUESTS */}
-      {/* ------------------------------------------------------------- */}
-      {activeTab === 'leaves' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-extrabold text-sm text-slate-900">Specialist Clinical Leave Applications</h3>
-            <span className="text-2xs font-bold text-slate-400">
-              {leaves.filter(l => l.status === 'Pending').length} Pending Review
-            </span>
-          </div>
-
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-              <tr>
-                <th className="px-5 py-3.5">Specialist</th>
-                <th className="px-5 py-3.5">Department</th>
-                <th className="px-5 py-3.5">Date Range</th>
-                <th className="px-5 py-3.5">Leave Type</th>
-                <th className="px-5 py-3.5">Reason</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Decision</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {leaves.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
-                    <Clock className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-xs">No clinical leave applications found</p>
-                  </td>
-                </tr>
-              ) : (
-                leaves.map((l) => {
-                  const matchingStaff = staffList.find(
-                    (s) => s.full_name === l.staff_name || s.id === (l as any).staff_id
-                  );
-                  const affectedSessions = matchingStaff
-                    ? sessions.filter(
-                        (s) =>
-                          Number(s.staff_id) === Number(matchingStaff.id) &&
-                          s.scheduled_date >= l.start_date &&
-                          s.scheduled_date <= l.end_date &&
-                          s.status !== 'completed' &&
-                          s.status !== 'cancelled'
-                      )
-                    : [];
-
-                  return (
-                    <tr key={l.id} className="hover:bg-slate-50/50">
-                      <td className="px-5 py-3.5 font-bold text-slate-900">{l.staff_name}</td>
-                      <td className="px-5 py-3.5 text-slate-600">{l.department || 'Physiotherapy'}</td>
-                      <td className="px-5 py-3.5 font-mono text-slate-700">
-                        {l.start_date} to {l.end_date}
-                        {affectedSessions.length > 0 && (
-                          <div className="mt-1">
-                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[9px] font-black uppercase">
-                              ⚠️ {affectedSessions.length} Session(s) Affected
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-3xs font-bold rounded">
-                          {l.leave_type}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-slate-600 max-w-xs">{l.reason}</td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`px-2.5 py-1 rounded-lg text-3xs font-extrabold ${
-                            l.status === 'Approved'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : l.status === 'Rejected'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {l.status}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {l.status === 'Pending' ? (
-                            <>
-                              <button
-                                onClick={() => handleLeaveAction(l.id, 'Approved')}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-2xs font-bold transition"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => handleLeaveAction(l.id, 'Rejected')}
-                                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-2xs font-bold transition"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          ) : (
-                            affectedSessions.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setReassignModalSession(affectedSessions[0])}
-                                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-2xs font-black shadow-xs transition flex items-center gap-1"
-                              >
-                                <ArrowRightLeft className="w-3 h-3" /> Reassign
-                              </button>
-                            )
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
         </div>
       )}
 
@@ -1968,6 +1883,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                   onChange={(e) => setNewMappingForm({ ...newMappingForm, staff_id: Number(e.target.value) })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-slate-800 bg-slate-50 focus:bg-white outline-none"
                 >
+                  <option value={0} disabled>Select specialist</option>
                   {staffList.map((stf) => (
                     <option key={stf.id} value={stf.id}>
                       {stf.full_name} ({stf.designation || 'Specialist'})
@@ -1985,6 +1901,7 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
                   onChange={(e) => setNewMappingForm({ ...newMappingForm, department_id: Number(e.target.value) })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl font-bold text-slate-800 bg-slate-50 focus:bg-white outline-none"
                 >
+                  <option value={0} disabled>Select department</option>
                   {departments.map((dept) => (
                     <option key={dept.id} value={dept.id}>
                       {dept.name} ({dept.code})
@@ -2055,21 +1972,29 @@ export const ManagementView: React.FC<ManagementViewProps> = ({ initialTab = 'de
         </div>
       )}
 
-      {/* Appointment Reassignment Wizard Modal */}
-      <AppointmentReassignmentModal
-        isOpen={Boolean(reassignModalSession)}
-        onClose={() => setReassignModalSession(null)}
-        appointment={reassignModalSession}
-        allStaff={staffList}
-        allSessions={sessions}
-        allLeaves={leaves}
-        onReassigned={(updated) => {
-          const next = sessions.map((s) => (s.id === updated.id ? updated : s));
-          setSessions(next);
-          writeLocalRecords('sixs_sessions_v1', next);
-          setSuccessToast(`Appointment reassigned to ${updated.specialist_name}.`);
-        }}
-      />
+      {reassignModalSession && (
+        <ChangeSpecialistModal
+          appointment={{
+            id: reassignModalSession.id,
+            patient: reassignModalSession.athlete_name,
+            date: reassignModalSession.scheduled_date,
+            time: reassignModalSession.scheduled_time,
+            staffId: reassignModalSession.staff_id,
+            specialist: reassignModalSession.specialist_name,
+            departmentId: reassignModalSession.department_id,
+            department: reassignModalSession.department_name,
+          }}
+          onClose={() => setReassignModalSession(null)}
+          onDone={(message, change) => {
+            const next = sessions.map((s) =>
+              s.id === reassignModalSession.id ? { ...s, staff_id: change.staffId, specialist_name: change.specialist } : s
+            );
+            setSessions(next);
+            writeLocalRecords('sixs_sessions_v1', next);
+            setSuccessToast(message);
+          }}
+        />
+      )}
 
       {/* Toast Notification */}
       {successToast && (

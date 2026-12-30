@@ -2,6 +2,13 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from './BrandLogo';
 import {
+  countOpenTicketsFromList,
+  fetchOpenTicketsCount,
+  IT_TICKETS_STORAGE_KEY,
+  IT_TICKETS_UPDATED_EVENT,
+  readLocalTickets,
+} from '../lib/ticketsService';
+import {
   LayoutDashboard,
   Users,
   Calendar,
@@ -45,6 +52,7 @@ interface NavItem {
   icon: any;
   badge?: string | number;
   badgeColor?: string;
+  badgeTitle?: string;
   section?: string;
 }
 
@@ -54,6 +62,68 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
     () => joiningSubmissions.filter((sub) => !sub.onboarded_at && !sub.onboarded_username).length,
     [joiningSubmissions]
   );
+
+  const [openTicketsCount, setOpenTicketsCount] = React.useState<number>(() =>
+    countOpenTicketsFromList(readLocalTickets())
+  );
+
+  React.useEffect(() => {
+    const canSeeTicketQueue = role === 'IT Support';
+    if (!canSeeTicketQueue) {
+      setOpenTicketsCount(0);
+      return;
+    }
+
+    let active = true;
+    const syncTicketsCount = async () => {
+      const count = await fetchOpenTicketsCount();
+      if (active) setOpenTicketsCount(count);
+    };
+
+    const handleTicketsEvent = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (typeof detail?.openCount === 'number') {
+        setOpenTicketsCount(detail.openCount);
+      } else {
+        void syncTicketsCount();
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === IT_TICKETS_STORAGE_KEY) {
+        setOpenTicketsCount(countOpenTicketsFromList(readLocalTickets()));
+      }
+    };
+
+    const handleFocus = () => {
+      void syncTicketsCount();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncTicketsCount();
+      }
+    };
+
+    void syncTicketsCount();
+    const interval = window.setInterval(() => {
+      void syncTicketsCount();
+    }, 30000);
+
+    window.addEventListener(IT_TICKETS_UPDATED_EVENT, handleTicketsEvent);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener(IT_TICKETS_UPDATED_EVENT, handleTicketsEvent);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [role]);
 
   const getRoleNavItems = (): { sections: { title?: string; items: NavItem[] }[] } => {
     switch (role as string) {
@@ -154,6 +224,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'it_tickets', label: 'IT Tickets', icon: Ticket },
               ],
             },
+            ...(role === 'Super Admin'
+              ? [
+                  {
+                    title: 'Internship Program',
+                    items: [
+                      { id: 'batch_link', label: 'Batch Link', icon: Link },
+                      { id: 'assessments', label: 'Assessment Settings', icon: FileText },
+                      { id: 'intern_mentor', label: 'Intern Attendance', icon: Clock },
+                      { id: 'intern_holidays', label: 'Internship Holidays', icon: Calendar },
+                      { id: 'colleges', label: 'Partner Colleges', icon: Building2 },
+                      { id: 'intern_feedback', label: 'Intern Feedback Forms', icon: Award },
+                    ],
+                  },
+                ]
+              : []),
           ],
         };
 
@@ -184,7 +269,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                 { id: 'batch_link', label: 'Batch Link & Quotas', icon: Link },
                 { id: 'assessments', label: 'Assessments', icon: FileText },
                 { id: 'intern_feedback', label: 'Intern Feedback', icon: Award },
-                { id: 'holidays', label: 'Manage Holidays', icon: Calendar },
+                { id: 'intern_holidays', label: 'Internship Holidays', icon: Calendar },
                 { id: 'colleges', label: 'Partner Colleges', icon: Building2 },
                 { id: 'profile', label: 'My Profile', icon: User },
               ],
@@ -208,6 +293,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
           ],
         };
 
+      case 'College Coordinator':
+        return {
+          sections: [
+            {
+              title: 'College / Company',
+              items: [
+                { id: 'interns', label: 'My Interns', icon: GraduationCap },
+                { id: 'profile', label: 'My Profile', icon: User },
+              ],
+            },
+          ],
+        };
+
       case 'Coach':
         return {
           sections: [
@@ -223,6 +321,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
         };
 
       case 'Athlete':
+      case 'Visitor':
         return {
           sections: [
             {
@@ -245,7 +344,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
                 { id: 'analytics', label: 'Analytics', icon: TrendingUp },
-                { id: 'it_tickets', label: 'Tickets Raised', icon: Ticket },
+                {
+                  id: 'it_tickets',
+                  label: 'Tickets Raised',
+                  icon: Ticket,
+                  badge: openTicketsCount > 0 ? (openTicketsCount > 99 ? '99+' : openTicketsCount) : undefined,
+                  badgeColor: 'bg-red-600',
+                  badgeTitle: `${openTicketsCount} open IT ticket${openTicketsCount === 1 ? '' : 's'} raised`,
+                },
               ],
             },
             {
@@ -278,17 +384,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
               items: [
                 { id: 'athletes', label: 'Onboard', icon: Users },
                 { id: 'interns', label: 'Interns', icon: GraduationCap },
+                { id: 'intern_mentor', label: 'Intern Attendance', icon: Clock },
+                { id: 'intern_feedback', label: 'Intern Feedback Forms', icon: Award },
                 {
                   id: 'forms',
                   label: 'Forms',
                   icon: ClipboardList,
                   badge: pendingJoiningCount > 0 ? (pendingJoiningCount > 99 ? '99+' : pendingJoiningCount) : undefined,
                   badgeColor: 'bg-red-600',
+                  badgeTitle: `${pendingJoiningCount} pending Joining Form submission${pendingJoiningCount === 1 ? '' : 's'}`,
                 },
                 { id: 'billing', label: 'Billing', icon: ReceiptText },
                 { id: 'payroll', label: 'Payroll', icon: DollarSign },
                 { id: 'attendance', label: 'Attendance Registry', icon: Clock },
-                { id: 'leave_requests', label: 'Leave Management', icon: CalendarDays },
+                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'inventory', label: 'Inventory', icon: Package },
                 { id: 'database', label: 'Supabase Cloud Hub', icon: Database },
               ],
@@ -296,7 +405,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
             {
               title: 'Staff Utility',
               items: [
-                { id: 'leave_requests', label: 'Leave Requests', icon: CalendarDays },
                 { id: 'messages', label: 'Messages', icon: Mail },
                 { id: 'my_attendance', label: 'My Attendance', icon: Clock },
                 { id: 'profile', label: 'My Profile', icon: User },
@@ -377,7 +485,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, mobil
                   {item.badge !== undefined && (
                     <span
                       className="relative flex items-center justify-center shrink-0"
-                      title={`${item.badge} pending Joining Form submission${item.badge === 1 ? '' : 's'}`}
+                      title={item.badgeTitle || `${item.badge}`}
                     >
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-60" />
                       <span

@@ -1,7 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
-import { loadLeavePolicy, LeavePolicySettings } from '../lib/attendanceRegistryService';
+import { HandoverSelect } from './HandoverSelect';
+import { apiGetTableResult, apiInsertRecord } from '../lib/db';
+import {
+  CmplBalanceEntry,
+  effectiveCmplBalance,
+  ElCycleEntry,
+  loadCmplBalances,
+  loadElCycles,
+  loadLeavePolicy,
+  loadLeavePolicyFromDb,
+  loadUserLeaveInputs,
+  LeavePolicySettings,
+} from '../lib/attendanceRegistryService';
+import {
+  AttendanceDay,
+  computeLeaveBalances,
+  countLeaveWorkingDays as countWorkingDays,
+  formatLeaveCycleRange,
+} from '../lib/leaveAccrual';
 import { FileText, X, Printer } from 'lucide-react';
 
 export interface LegacyLeaveRecord {
@@ -23,6 +40,7 @@ export interface LegacyLeaveRecord {
   request_leave_from_id?: string;
   request_leave_from_name?: string;
   reviewed_by_name?: string;
+  rejection_reason?: string;
   reason: string;
   application_mode?: 'scheduled' | 'unscheduled';
   half_day?: boolean;
@@ -34,7 +52,6 @@ export interface LegacyLeaveRecord {
 }
 
 const STORAGE_KEY = 'sixs_leave_requests';
-const CMPL_STORAGE_KEY = 'sixs_cmpl_leave_balances_v1';
 
 function todayYmd(): string {
   const d = new Date();
@@ -52,20 +69,6 @@ function offsetYmd(days: number): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-}
-
-function countWorkingDays(startYmd: string, endYmd: string): number {
-  if (!startYmd || !endYmd) return 0;
-  const s = new Date(`${startYmd}T00:00:00`);
-  const e = new Date(`${endYmd}T00:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
-  let count = 0;
-  const walk = new Date(s.getTime());
-  while (walk <= e) {
-    if (walk.getDay() !== 0) count += 1; // 0 = Sunday
-    walk.setDate(walk.getDate() + 1);
-  }
-  return count;
 }
 
 function formatDaysValue(days: number): string {
@@ -128,6 +131,29 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const currentUserName = user?.full_name || user?.name || user?.email || 'Front Desk';
 
   const [leaves, setLeaves] = useState<LegacyLeaveRecord[]>([]);
+  const [cmplBalances, setCmplBalances] = useState<Record<string, CmplBalanceEntry>>({});
+  const [elCycles, setElCycles] = useState<Record<string, ElCycleEntry>>({});
+  const [accrualPolicy, setAccrualPolicy] = useState<LeavePolicySettings>(policy);
+  const [myAttendance, setMyAttendance] = useState<AttendanceDay[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    loadCmplBalances()
+      .then((map) => { if (mounted) setCmplBalances(map); })
+      .catch(() => { /* no allocation visible: balance stays 0, as in legacy */ });
+    loadElCycles()
+      .then((map) => { if (mounted) setElCycles(map); })
+      .catch(() => { });
+    loadLeavePolicyFromDb()
+      .then((p) => { if (mounted) setAccrualPolicy(p); })
+      .catch(() => { });
+    if (currentUserId) {
+      loadUserLeaveInputs(currentUserId)
+        .then((res) => { if (mounted && res.success) setMyAttendance(res.attendance); })
+        .catch(() => { });
+    }
+    return () => { mounted = false; };
+  }, [currentUserId]);
 
   // Sync mirror to localStorage
   useEffect(() => {
@@ -171,6 +197,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
               substitute_staff: r.substitute_staff || r.handover_name || '',
               request_leave_from_name: r.request_leave_from_name || '',
               reviewed_by_name: r.reviewed_by_name || '',
+              rejection_reason: r.rejection_reason || '',
               reason: r.reason || '',
               half_day: Boolean(r.half_day),
               half_day_session: r.half_day_session,
@@ -208,32 +235,6 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     }));
   }, [usersList]);
 
-  // Handover Staff Member options (active staff/admin/IT, excluding non-staff & current user)
-  const staffHandoverOptions = useMemo(() => {
-    const excludedRoles = new Set([
-      'athlete',
-      'intern',
-      'coach',
-      'college',
-      'company',
-      'visitor',
-      'special athlete',
-    ]);
-    return (usersList || [])
-      .filter((u) => {
-        if (String(u.id) === currentUserId) return false;
-        if (u.is_active === false) return false;
-        const r = (u.role || '').trim().toLowerCase();
-        if (excludedRoles.has(r)) return false;
-        return true;
-      })
-      .map((u) => ({
-        id: String(u.id),
-        name: u.full_name || u.username,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [usersList, currentUserId]);
-
   // Helper to determine whether a record belongs to current logged-in user
   const isOwnLeave = (rec: LegacyLeaveRecord): boolean => {
     if (rec.user_id !== undefined && String(rec.user_id) !== '') {
@@ -256,54 +257,33 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   }, [leaves, currentUserId, currentUserName]);
 
   // Calculate live balances synced with user's pending/approved applications
+  // EL / SL / RH for the current leave year, from the legacy accrual rules (src/lib/leaveAccrual.ts):
+  // EL is earned from attended days, plus capped carry-forward, minus pending/approved EL in the leave year.
+  const accrual = useMemo(
+    () =>
+      computeLeaveBalances({
+        policy: accrualPolicy,
+        personalStart: elCycles[currentUserId]?.start_date || null,
+        attendance: myAttendance,
+        leaves: myLeaves,
+      }),
+    [accrualPolicy, elCycles, currentUserId, myAttendance, myLeaves]
+  );
+
   const balances = useMemo(() => {
-    const baseEl = Number(policy.annual_entitlement_days ?? 12);
-    const baseSl = Math.max(8, Number(policy.sick_leave_days ?? 8));
-    const baseRh = Math.max(0, Number(policy.restricted_holidays_days ?? 2));
-
-    let cmplAllocated = 0;
-    let cmplExpiresAt = '';
-    try {
-      const raw = localStorage.getItem(CMPL_STORAGE_KEY);
-      if (raw) {
-        const map = JSON.parse(raw);
-        const entry = map?.[currentUserId];
-        if (entry && typeof entry.balance === 'number') {
-          const expired = entry.expires_at && entry.expires_at < todayYmd();
-          if (!expired) {
-            cmplAllocated = Math.max(0, entry.balance);
-            cmplExpiresAt = entry.expires_at || '';
-          }
-        }
-      }
-    } catch {
-      // Ignore parse issues
-    }
-
-    let usedEl = 0;
-    let usedSl = 0;
-    let usedRh = 0;
-    let usedCmpl = 0;
-
-    myLeaves.forEach((l) => {
-      const st = normalizeStatus(l.status);
-      if (st !== 'pending' && st !== 'approved') return;
-      const days = Number(l.no_of_days ?? l.total_days ?? 0) || 0;
-      const lt = (l.leave_type || '').toUpperCase();
-      if (lt === 'EL' || lt === 'EARNED') usedEl += days;
-      else if (lt === 'SL' || lt === 'SICK' || lt === 'CASUAL') usedSl += days;
-      else if (lt === 'RH') usedRh += days;
-      else if (lt === 'CMPL') usedCmpl += days;
-    });
+    // Complimentary leave is allocated by IT Support and stored in Supabase (app_settings attendance_cmpl_balances).
+    const cmplEntry = cmplBalances[currentUserId];
+    const cmplAvailable = effectiveCmplBalance(cmplEntry, myLeaves);
+    const cmplExpiresAt = cmplAvailable > 0 ? String(cmplEntry?.expires_at || '').slice(0, 10) : '';
 
     return {
-      el: Math.max(0, baseEl - usedEl),
-      sl: Math.max(0, baseSl - usedSl),
-      rh: Math.max(0, baseRh - usedRh),
-      cmpl: Math.max(0, cmplAllocated - usedCmpl),
+      el: accrual.el.balance,
+      sl: accrual.sl.balance,
+      rh: accrual.rh.balance,
+      cmpl: cmplAvailable,
       cmplExpiresAt,
     };
-  }, [myLeaves, policy, currentUserId]);
+  }, [accrual, myLeaves, currentUserId, cmplBalances]);
 
   // Sorted All Staff Leave Requests matching legacy ORDER BY FIELD(status, 'pending','approved','rejected','withdrawn'), created_at DESC
   const sortedAllLeaves = useMemo(() => {
@@ -336,7 +316,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const [leaveDuration, setLeaveDuration] = useState<'full' | 'half'>('full');
   const [halfDaySession, setHalfDaySession] = useState<'first' | 'last'>('first');
   const [requestLeaveFromId, setRequestLeaveFromId] = useState('');
-  const [handoverUserId, setHandoverUserId] = useState('');
+  const [handoverName, setHandoverName] = useState('');
   const [medicalCertFileName, setMedicalCertFileName] = useState('');
   const [reason, setReason] = useState('');
   const [submitMessage, setSubmitMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -347,7 +327,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
   const [uplDuration, setUplDuration] = useState<'full' | 'half'>('full');
   const [uplHalfDaySession, setUplHalfDaySession] = useState<'first' | 'last'>('first');
   const [uplRequestLeaveFromId, setUplRequestLeaveFromId] = useState('');
-  const [uplHandoverUserId, setUplHandoverUserId] = useState('');
+  const [uplHandoverName, setUplHandoverName] = useState('');
   const [uplReason, setUplReason] = useState('');
 
   const earnedNoticeDays = Math.max(0, Number(policy.earned_leave_notice_days ?? 7));
@@ -389,7 +369,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setLeaveDuration('full');
     setHalfDaySession('first');
     setRequestLeaveFromId(superAdminOptions[0]?.id || '');
-    setHandoverUserId('');
+    setHandoverName('');
     setMedicalCertFileName('');
     setReason('');
     setApplyModalOpen(true);
@@ -402,7 +382,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setUplDuration('full');
     setUplHalfDaySession('first');
     setUplRequestLeaveFromId(superAdminOptions[0]?.id || '');
-    setUplHandoverUserId('');
+    setUplHandoverName('');
     setUplReason('');
     setUnscheduledModalOpen(true);
   };
@@ -489,36 +469,12 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       return;
     }
 
-    const handoverObj = staffHandoverOptions.find((s) => s.id === handoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === requestLeaveFromId);
     const nowIso = new Date().toISOString();
 
-    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    // The database fills in the staff number of the signed-in person
+    const staffIdNum = Number(currentUserId) > 0 ? Number(currentUserId) : null;
     const dbRes = await apiInsertRecord<any>('leave_requests', {
-      user_id: currentUserId || String(staffIdNum),
-      staff_id: staffIdNum,
-      staff_name: currentUserName,
-      applicant_role: role || 'Frontdesk',
-      department: 'Administration',
-      leave_type: leaveType,
-      leave_sub_type: leaveType === 'SL' ? slSubType : '',
-      start_date: startDate,
-      end_date: endDate,
-      no_of_days: days,
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
-      request_leave_from_name: approverObj?.name || '',
-      reason: reason.trim(),
-      status: 'pending',
-      half_day: leaveDuration === 'half',
-      half_day_session: leaveDuration === 'half' ? halfDaySession : null,
-      application_mode: 'scheduled',
-      medical_certificate_name: medicalCertFileName || null,
-      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
-    });
-
-    const record: LegacyLeaveRecord = {
-      id: dbRes.data?.id ?? Date.now(),
       user_id: currentUserId,
       staff_id: staffIdNum,
       staff_name: currentUserName,
@@ -529,10 +485,39 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       start_date: startDate,
       end_date: endDate,
       no_of_days: days,
+      handover_name: handoverName,
+      substitute_staff: handoverName,
+      request_leave_from_name: approverObj?.name || '',
+      reason: reason.trim(),
+      status: 'pending',
+      half_day: leaveDuration === 'half',
+      half_day_session: leaveDuration === 'half' ? halfDaySession : null,
+      application_mode: 'scheduled',
+      medical_certificate_name: medicalCertFileName || null,
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+
+    if (!dbRes.success) {
+      alert(`The leave application was not saved: ${dbRes.error || 'please try again'}`);
+      return;
+    }
+
+    const record: LegacyLeaveRecord = {
+      id: dbRes.data?.id ?? Date.now(),
+      user_id: currentUserId,
+      staff_id: staffIdNum ?? undefined,
+      staff_name: currentUserName,
+      applicant_role: role || 'Frontdesk',
+      department: 'Administration',
+      leave_type: leaveType,
+      leave_sub_type: leaveType === 'SL' ? slSubType : '',
+      start_date: startDate,
+      end_date: endDate,
+      no_of_days: days,
       total_days: days,
       status: 'pending',
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: handoverName,
+      substitute_staff: handoverName,
       request_leave_from_id: approverObj?.id || requestLeaveFromId,
       request_leave_from_name: approverObj?.name || '',
       reviewed_by_name: '',
@@ -551,9 +536,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setApplyModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: dbRes.success
-        ? 'Leave application saved to database and routed for approval.'
-        : 'Leave application recorded locally.',
+      text: 'Leave application submitted for approval.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
   };
@@ -574,36 +557,13 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       return;
     }
 
-    const handoverObj = staffHandoverOptions.find((s) => s.id === uplHandoverUserId);
     const approverObj = superAdminOptions.find((s) => s.id === uplRequestLeaveFromId);
     const nowIso = new Date().toISOString();
-    const staffIdNum = !Number.isNaN(Number(currentUserId)) ? Number(currentUserId) : 1;
+    // The database fills in the staff number of the signed-in person
+    const staffIdNum = Number(currentUserId) > 0 ? Number(currentUserId) : null;
     const effectiveEnd = uplDuration === 'half' ? uplStartDate : uplEndDate;
 
     const dbRes = await apiInsertRecord<any>('leave_requests', {
-      user_id: currentUserId || String(staffIdNum),
-      staff_id: staffIdNum,
-      staff_name: currentUserName,
-      applicant_role: role || 'Frontdesk',
-      department: 'Administration',
-      leave_type: 'UPL',
-      leave_sub_type: '',
-      start_date: uplStartDate,
-      end_date: effectiveEnd,
-      no_of_days: days,
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
-      request_leave_from_name: approverObj?.name || '',
-      reason: uplReason.trim(),
-      status: 'pending',
-      half_day: uplDuration === 'half',
-      half_day_session: uplDuration === 'half' ? uplHalfDaySession : null,
-      application_mode: 'unscheduled',
-      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
-    });
-
-    const record: LegacyLeaveRecord = {
-      id: dbRes.data?.id ?? Date.now(),
       user_id: currentUserId,
       staff_id: staffIdNum,
       staff_name: currentUserName,
@@ -614,10 +574,38 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       start_date: uplStartDate,
       end_date: effectiveEnd,
       no_of_days: days,
+      handover_name: uplHandoverName,
+      substitute_staff: uplHandoverName,
+      request_leave_from_name: approverObj?.name || '',
+      reason: uplReason.trim(),
+      status: 'pending',
+      half_day: uplDuration === 'half',
+      half_day_session: uplDuration === 'half' ? uplHalfDaySession : null,
+      application_mode: 'unscheduled',
+      branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
+    });
+
+    if (!dbRes.success) {
+      alert(`The leave application was not saved: ${dbRes.error || 'please try again'}`);
+      return;
+    }
+
+    const record: LegacyLeaveRecord = {
+      id: dbRes.data?.id ?? Date.now(),
+      user_id: currentUserId,
+      staff_id: staffIdNum ?? undefined,
+      staff_name: currentUserName,
+      applicant_role: role || 'Frontdesk',
+      department: 'Administration',
+      leave_type: 'UPL',
+      leave_sub_type: '',
+      start_date: uplStartDate,
+      end_date: effectiveEnd,
+      no_of_days: days,
       total_days: days,
       status: 'pending',
-      handover_name: handoverObj?.name || '',
-      substitute_staff: handoverObj?.name || '',
+      handover_name: uplHandoverName,
+      substitute_staff: uplHandoverName,
       request_leave_from_id: approverObj?.id || uplRequestLeaveFromId,
       request_leave_from_name: approverObj?.name || '',
       reviewed_by_name: '',
@@ -635,23 +623,9 @@ export const FrontdeskLeaveRequests: React.FC = () => {
     setUnscheduledModalOpen(false);
     setSubmitMessage({
       ok: true,
-      text: dbRes.success
-        ? 'Unscheduled Leave (UPL) saved to database.'
-        : 'Unscheduled Leave (UPL) request submitted.',
+      text: 'Unscheduled Leave (UPL) submitted for approval.',
     });
     setTimeout(() => setSubmitMessage(null), 4000);
-  };
-
-  const handleWithdraw = (id: number) => {
-    if (!window.confirm('Withdraw this pending leave application? Its quota will be restored.')) {
-      return;
-    }
-    setLeaves((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, status: 'withdrawn' } : l))
-    );
-    apiUpdateRecord('leave_requests', id, { status: 'Withdrawn' }).catch((err) =>
-      console.warn('Supabase leave_requests withdraw note:', err)
-    );
   };
 
   const annualDisplay = trimDecimalZero(policy.annual_entitlement_days ?? 12);
@@ -669,6 +643,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
       {/* Page Description Note matching legacy header subtitle */}
       <p className="text-xs text-slate-500 mb-5">
         Apply for your own leave above; every staff member&apos;s leave applications and their status are listed below.
+        To withdraw a request, contact IT Support.
       </p>
 
       {submitMessage && (
@@ -726,6 +701,11 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                   {balances.el.toFixed(1)}{' '}
                   <span className="text-[0.65rem] font-bold opacity-50">days</span>
                 </p>
+                <p className="text-[0.6rem] text-slate-500 mt-1 leading-snug">
+                  {accrual.el.working_days} days worked → {accrual.el.earned} earned
+                  {accrual.el.carry_forward > 0 ? ` + ${trimDecimalZero(accrual.el.carry_forward)} carried` : ''}
+                  {accrual.el.used > 0 ? ` − ${trimDecimalZero(accrual.el.used)} used` : ''}
+                </p>
               </div>
               <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100">
                 <p className="text-[0.55rem] font-black uppercase tracking-widest text-emerald-600 mb-1">
@@ -755,7 +735,11 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                 )}
               </div>
             </div>
-            <p className="text-[0.6rem] text-slate-500 mt-4 leading-relaxed">
+            <p className="text-[0.6rem] font-bold text-slate-600 mt-4">
+              Leave year: {formatLeaveCycleRange(accrual.bounds)}
+              {accrual.bounds.personal_start ? ' (personal cycle set by IT Support)' : ''}
+            </p>
+            <p className="text-[0.6rem] text-slate-500 mt-2 leading-relaxed">
               {policy.entitlement_note ||
                 'Earned gradually: 1 day of EL for every 20 working days completed. Example: 100 working days = 5 days of EL.'}
             </p>
@@ -854,13 +838,12 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                 <th className="px-4 py-3">Handover</th>
                 <th className="px-4 py-3">Reviewed By</th>
                 <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {sortedAllLeaves.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                     No leave applications have been submitted yet.
                   </td>
                 </tr>
@@ -908,23 +891,15 @@ export const FrontdeskLeaveRequests: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-600">{handover}</td>
-                      <td className="px-4 py-3 text-slate-600">{reviewedBy}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {reviewedBy}
+                        {st === 'rejected' && r.rejection_reason && <span className="block">{r.rejection_reason}</span>}
+                      </td>
                       <td
                         className="px-4 py-3 text-slate-600 max-w-xs truncate"
                         title={r.reason || ''}
                       >
                         {r.reason && r.reason.trim() !== '' ? r.reason : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {st === 'pending' && own && (
-                          <button
-                            type="button"
-                            onClick={() => handleWithdraw(r.id)}
-                            className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold"
-                          >
-                            Withdraw
-                          </button>
-                        )}
                       </td>
                     </tr>
                   );
@@ -1143,18 +1118,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
                   <div>
                     <label className={modalLabelClass}>Handover duties</label>
-                    <select
-                      value={handoverUserId}
-                      onChange={(e) => setHandoverUserId(e.target.value)}
-                      className={modalInputClass}
-                    >
-                      <option value="">- Select Staff Member -</option>
-                      {staffHandoverOptions.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name}
-                        </option>
-                      ))}
-                    </select>
+                    <HandoverSelect value={handoverName} onChange={setHandoverName} className={modalInputClass} />
                   </div>
 
                   {needsMedicalCert && (
@@ -1322,18 +1286,7 @@ export const FrontdeskLeaveRequests: React.FC = () => {
 
                   <div>
                     <label className={modalLabelClass}>Handover duties</label>
-                    <select
-                      value={uplHandoverUserId}
-                      onChange={(e) => setUplHandoverUserId(e.target.value)}
-                      className={modalInputClass}
-                    >
-                      <option value="">- Select Staff Member -</option>
-                      {staffHandoverOptions.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name}
-                        </option>
-                      ))}
-                    </select>
+                    <HandoverSelect value={uplHandoverName} onChange={setUplHandoverName} className={modalInputClass} />
                   </div>
 
                   <div>

@@ -86,3 +86,20 @@ describe('Recent Walk-ins & Registrations (Legacy PHP admin_dashboard.php Parity
     assert.strictEqual(merged[0].vip_flag, true);
   });
 });
+
+describe('Walk-in overrides vs. newer server rows', () => {
+  it('a newer server row wins over an older local walk-in override', () => {
+    (globalThis as any).localStorage.clear();
+    saveWalkinWorkflowOverride(77, { appointment_status: 'Allotted' });
+    const savedAt = JSON.parse(store['sixs_walkin_workflows_v1'])['77']._saved_at as number;
+    const older = mergeRegistrationsWithOverrides([
+      { id: 77, appointment_status: 'Pending', updated_at: new Date(savedAt - 60000).toISOString() },
+    ]);
+    assert.strictEqual(older[0].appointment_status, 'Allotted');
+    assert.strictEqual('_saved_at' in older[0], false, 'internal timestamp is not leaked into rows');
+    const newer = mergeRegistrationsWithOverrides([
+      { id: 77, appointment_status: 'Completed', updated_at: new Date(savedAt + 60000).toISOString() },
+    ]);
+    assert.strictEqual(newer[0].appointment_status, 'Completed');
+  });
+});

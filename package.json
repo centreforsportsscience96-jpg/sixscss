@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "node server.js",
-    "test:supabase": "node scripts/check-supabase.js"
+    "test:supabase": "node scripts/check-supabase.js",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
@@ -21,6 +22,7 @@
     "express": "^4.21.2",
     "express-session": "^1.18.1",
     "lucide-react": "^0.475.0",
+    "nodemailer": "10.6.3",
     "pg": "^8.23.1",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",

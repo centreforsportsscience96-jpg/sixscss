@@ -10,6 +10,9 @@ import {
   deptSessionDefaultDurationMinutes,
   deptSessionKindMatchesName
 } from './departmentHelpers';
+import { closedDayLabel, closedDayMessage } from './closedDays';
+
+export { isSundayDate } from './closedDays';
 
 /**
  * Exact constants ported from `legacy-php/includes/scheduling_buffer_rules.php`
@@ -22,16 +25,10 @@ export const SCHEDULING_CONSTANTS = {
   CANCELLATION_CUTOFF_MINS_BEFORE_START: 120,
   BOOKING_SAME_DAY_DEADLINE_MINS_BEFORE_START: 41,
   STOP_SESSION_WINDOW_MINS: 15,
+  MAX_EXTENSION_MINUTES: 30,
   WORKDAY_START_MINS: 9 * 60, // 09:00 AM
   WORKDAY_END_MINS: 21 * 60   // 09:00 PM
 } as const;
-
-export const NATIONAL_HOLIDAYS_DEFAULT: string[] = [
-  '2026-01-26',
-  '2026-08-15',
-  '2026-10-02',
-  '2026-12-25'
-];
 
 export interface TimeSlotCandidate {
   time24: string; // HH:MM
@@ -70,6 +67,43 @@ export function parseTimeToMinutes(raw: string): number {
   return -1;
 }
 
+interface SessionTiming {
+  status?: string | null;
+  scheduled_date?: string | null;
+  scheduled_time?: string | null;
+  end_time?: string | null;
+  department_name?: string | null;
+}
+
+/** The booked time has passed. It says nothing about whether the patient came. */
+export function isSessionOver(session: SessionTiming, now: Date = new Date()): boolean {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (date !== today) return date < today;
+  const start = parseTimeToMinutes(String(session.scheduled_time || '').split(' - ')[0]);
+  if (start < 0) return false;
+  const savedEnd = parseTimeToMinutes(String(session.end_time || ''));
+  const end = savedEnd > start ? savedEnd : start + deptSessionDefaultDurationMinutes(session.department_name);
+  return now.getHours() * 60 + now.getMinutes() >= end;
+}
+
+/**
+ * The status shown for an appointment. It comes from the booked time, not from a saved "completed": a report is not
+ * written for every session, so nobody marks sessions as completed. Older rows may still have that value.
+ */
+export function sessionStatus(session: SessionTiming, now: Date = new Date()): 'scheduled' | 'over' | 'cancelled' {
+  if (/^(cancel|reject|stopped)/i.test(String(session.status || '').trim())) return 'cancelled';
+  return isSessionOver(session, now) ? 'over' : 'scheduled';
+}
+
+export function sessionStatusLabel(session: SessionTiming, now: Date = new Date()): string {
+  const status = sessionStatus(session, now);
+  if (status === 'cancelled') return 'Cancelled';
+  if (status === 'over') return 'Session over';
+  return session.status === 'reassignment_required' ? 'Needs another specialist' : 'Scheduled';
+}
+
 export function formatMinutesTo24h(mins: number): string {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
@@ -84,11 +118,6 @@ export function formatMinutesTo12h(mins: number): string {
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${meridiem}`;
 }
 
-export function isSundayDate(dateStr: string): boolean {
-  const dt = new Date(`${dateStr}T00:00:00`);
-  return !Number.isNaN(dt.getTime()) && dt.getDay() === 0;
-}
-
 export interface CheckDateBlockingOptions {
   dateStr: string;
   staffId?: number;
@@ -98,6 +127,8 @@ export interface CheckDateBlockingOptions {
   attendance?: StaffAttendanceRecord[];
   attendanceRecords?: StaffAttendanceRecord[];
   requireActiveAttendance?: boolean;
+  /** Closed dates IT Support has opened for bookings */
+  openDates?: string[];
 }
 
 export function checkDateBlockingReasons(
@@ -106,7 +137,8 @@ export function checkDateBlockingReasons(
   holidaysArg: StaffHoliday[] = [],
   leavesArg: LeaveRequest[] = [],
   attendanceArg: StaffAttendanceRecord[] = [],
-  requireActiveAttendanceArg = true
+  requireActiveAttendanceArg = true,
+  openDatesArg: string[] = []
 ): string | null {
   let dateStr: string;
   let staffId: number;
@@ -114,6 +146,7 @@ export function checkDateBlockingReasons(
   let leaves: LeaveRequest[];
   let attendance: StaffAttendanceRecord[];
   let requireActiveAttendance: boolean;
+  let openDates: string[];
 
   if (typeof dateOrOptions === 'string') {
     dateStr = dateOrOptions;
@@ -122,6 +155,7 @@ export function checkDateBlockingReasons(
     leaves = leavesArg;
     attendance = attendanceArg;
     requireActiveAttendance = requireActiveAttendanceArg;
+    openDates = openDatesArg;
   } else {
     dateStr = dateOrOptions.dateStr;
     staffId = Number(dateOrOptions.staffId ?? dateOrOptions.specialistId ?? 0);
@@ -129,13 +163,11 @@ export function checkDateBlockingReasons(
     leaves = dateOrOptions.leaves || [];
     attendance = dateOrOptions.attendance || dateOrOptions.attendanceRecords || [];
     requireActiveAttendance = dateOrOptions.requireActiveAttendance ?? true;
+    openDates = dateOrOptions.openDates || [];
   }
   if (!dateStr) return 'Invalid date selected.';
-  if (isSundayDate(dateStr)) return 'Centre is closed on Sundays.';
-  if (NATIONAL_HOLIDAYS_DEFAULT.includes(dateStr)) return 'National Holiday — no slots available.';
-
-  const staffHol = holidays.find((h) => h.holiday_date === dateStr);
-  if (staffHol) return `Holiday: ${staffHol.holiday_name}`;
+  const closed = closedDayLabel(dateStr, holidays, openDates);
+  if (closed) return closedDayMessage(closed);
 
   const approvedLeave = leaves.find(
     (l) =>
@@ -182,6 +214,8 @@ export interface SlotGenerationContext {
   attendance?: StaffAttendanceRecord[];
   overrideSameDayCutoff?: boolean;
   requireActiveAttendance?: boolean;
+  /** Closed dates IT Support has opened for bookings */
+  openDates?: string[];
   now?: Date;
 }
 
@@ -201,7 +235,8 @@ export function generateAvailableSlots(ctx: SlotGenerationContext): {
     ctx.holidays || [],
     ctx.leaves || [],
     ctx.attendance || [],
-    Boolean(ctx.requireActiveAttendance)
+    Boolean(ctx.requireActiveAttendance),
+    ctx.openDates || []
   );
   if (dateBlockedReason) {
     return { dateBlockedReason, slots: [] };
@@ -367,7 +402,7 @@ export function canStopSession(
   now: Date = new Date()
 ): { allowed: boolean; reason?: string } {
   const norm = (status || '').toLowerCase();
-  if (norm === 'completed' || norm === 'cancelled' || norm === 'stopped') {
+  if (norm === 'cancelled' || norm === 'stopped') {
     return { allowed: false, reason: 'Only allotted/scheduled sessions can be stopped.' };
   }
   const mins = parseTimeToMinutes(scheduledTime);
@@ -437,5 +472,367 @@ export function canExtendSession(
     };
   }
   return { allowed: true };
+}
+
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+function minutesToLocalDateTime(date: string, minutes: number): string {
+  // Times are clinic-local wall clock values, stored without a zone (legacy DATETIME).
+  const dayOffset = Math.floor(minutes / 1440);
+  const m = ((minutes % 1440) + 1440) % 1440;
+  let d = date;
+  if (dayOffset !== 0) {
+    const base = new Date(`${date}T00:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + dayOffset);
+    d = base.toISOString().slice(0, 10);
+  }
+  return `${d}T${pad2(Math.floor(m / 60))}:${pad2(m % 60)}:00`;
+}
+function localDateTimeToMinutes(value: string | undefined | null, date: string): number {
+  const v = String(value || '');
+  if (!v.startsWith(date)) return -1;
+  return parseTimeToMinutes(v.slice(11, 16));
+}
+
+/**
+ * Build a session extension exactly like legacy extend_specialist_session.php:
+ *   - the extension starts where the session currently ends: the latest pending/approved active extension of
+ *     the same session (same registration, staff and original start), or the session's own end;
+ *   - it lasts `incrementMinutes`;
+ *   - it must not run into the specialist's next booking (plus the department's buffer);
+ *   - it is created as 'pending' until the athlete confirms it (respond_session_extension.php).
+ */
+export function buildSessionExtension(
+  session: SessionAllocation,
+  incrementMinutes: number,
+  existingExtensions: SessionExtensionRecord[],
+  allSessions: SessionAllocation[],
+  now: Date = new Date(),
+  extensionReason?: string,
+  options?: { singleExtensionOnly?: boolean; maxMinutes?: number }
+): { ok: true; record: SessionExtensionRecord } | { ok: false; reason: string } {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  const start = parseTimeToMinutes(session.scheduled_time);
+  const maxMins = options?.maxMinutes ?? SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES;
+  if (!date || start < 0) return { ok: false, reason: 'Invalid session start time.' };
+  if (!(incrementMinutes >= 1) || incrementMinutes > maxMins) {
+    return {
+      ok: false,
+      reason: `Extension duration must be between 1 and ${maxMins} minutes.`,
+    };
+  }
+
+  const sessionEnd = start + deptSessionDefaultDurationMinutes(session.department_name);
+  const originalStart = minutesToLocalDateTime(date, start);
+  let currentEnd = sessionEnd;
+  let activeCount = 0;
+  for (const ext of existingExtensions) {
+    if (Number(ext.registration_id) !== Number(session.registration_id)) continue;
+    if (Number(ext.staff_id) !== Number(session.staff_id)) continue;
+    if (String(ext.original_start || '').slice(0, 16) !== originalStart.slice(0, 16)) continue;
+    const status = String(ext.extension_status || 'pending').toLowerCase();
+    if (status !== 'pending' && status !== 'approved') continue;
+    if (ext.active_block === false) continue;
+    activeCount += 1;
+    const end = localDateTimeToMinutes(ext.extended_end, date);
+    if (end > currentEnd) currentEnd = end;
+  }
+
+  if (options?.singleExtensionOnly && activeCount >= 1) {
+    return {
+      ok: false,
+      reason: 'A session can only be extended once. Modify the existing extension instead.',
+    };
+  }
+  const extendedEnd = currentEnd + incrementMinutes;
+
+  const buf = getBookingBufferMinutesForDepartment(session.department_name);
+  const collision = allSessions.find((other) => {
+    if (other.id === session.id) return false;
+    if (String(other.scheduled_date || '').slice(0, 10) !== date) return false;
+    if (Number(other.staff_id) !== Number(session.staff_id)) return false;
+    if (String(other.status || '').toLowerCase() === 'cancelled') return false;
+    const otherStart = parseTimeToMinutes(other.scheduled_time);
+    return otherStart >= start && otherStart < extendedEnd + buf;
+  });
+  if (collision) {
+    return {
+      ok: false,
+      reason: `Cannot extend: next appointment overlaps this extension (${collision.athlete_name || 'booking'} at ${collision.scheduled_time}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    record: {
+      id: now.getTime(),
+      registration_id: Number(session.registration_id),
+      staff_id: Number(session.staff_id),
+      original_start: originalStart,
+      original_end: minutesToLocalDateTime(date, currentEnd),
+      extended_start: minutesToLocalDateTime(date, currentEnd),
+      extended_end: minutesToLocalDateTime(date, extendedEnd),
+      department_name: session.department_name,
+      extension_status: 'pending',
+      extension_reason: extensionReason?.trim() || undefined,
+      active_block: true,
+      created_at: now.toISOString(),
+    },
+  };
+}
+
+/**
+ * Modify the specialist's single allowed session extension (1..30 minutes + reason),
+ * validating against any adjacent appointment conflict.
+ */
+export function modifySessionExtension(
+  session: SessionAllocation,
+  existingExt: SessionExtensionRecord,
+  newIncrementMinutes: number,
+  allSessions: SessionAllocation[],
+  newReason: string
+): { ok: true; record: SessionExtensionRecord } | { ok: false; reason: string } {
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  const start = parseTimeToMinutes(session.scheduled_time);
+  if (!date || start < 0) return { ok: false, reason: 'Invalid session start time.' };
+  if (!(newIncrementMinutes >= 1) || newIncrementMinutes > SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES) {
+    return {
+      ok: false,
+      reason: `Extension duration must be between 1 and ${SCHEDULING_CONSTANTS.MAX_EXTENSION_MINUTES} minutes.`,
+    };
+  }
+  const trimmedReason = String(newReason || '').trim();
+  if (!trimmedReason) {
+    return { ok: false, reason: 'Please provide a reason for extending the session.' };
+  }
+
+  const baseEnd = start + deptSessionDefaultDurationMinutes(session.department_name);
+  const extendedEnd = baseEnd + newIncrementMinutes;
+  const buf = getBookingBufferMinutesForDepartment(session.department_name);
+
+  const collision = allSessions.find((other) => {
+    if (other.id === session.id) return false;
+    if (String(other.scheduled_date || '').slice(0, 10) !== date) return false;
+    if (Number(other.staff_id) !== Number(session.staff_id)) return false;
+    if (String(other.status || '').toLowerCase() === 'cancelled') return false;
+    const otherStart = parseTimeToMinutes(other.scheduled_time);
+    return otherStart >= start && otherStart < extendedEnd + buf;
+  });
+  if (collision) {
+    return {
+      ok: false,
+      reason: `Cannot set +${newIncrementMinutes}m: overlaps next booking (${collision.athlete_name || 'booking'} at ${collision.scheduled_time}).`,
+    };
+  }
+
+  const baseEndStr = minutesToLocalDateTime(date, baseEnd);
+  return {
+    ok: true,
+    record: {
+      ...existingExt,
+      original_start: minutesToLocalDateTime(date, start),
+      original_end: baseEndStr,
+      extended_start: baseEndStr,
+      extended_end: minutesToLocalDateTime(date, extendedEnd),
+      extension_reason: trimmedReason,
+      active_block: true,
+    },
+  };
+}
+
+export interface SessionActionWindow {
+  started: boolean;
+  ended: boolean;
+  showCancel: boolean;
+  showExtend: boolean;
+  canModifyExtension: boolean;
+  hasActiveExtension: boolean;
+  activeExtension?: SessionExtensionRecord;
+  matchedExtensions: SessionExtensionRecord[];
+  extensionCount: number;
+  totalExtendedMinutes: number;
+  effectiveEndTimeLabel: string;
+  hasNextBookingOverlap: boolean;
+  durationMins: number;
+  elapsedMins: number;
+  remainingMins: number;
+  effectiveRemainingMins: number;
+}
+
+/**
+ * Legacy PHP specialist_dashboard.php time-window visibility:
+ * - First 15 minutes after session start: only Cancel (Stop) button is visible.
+ * - Last 15 minutes before session end: only + Extend icon/button is visible (if not already extended or blocked).
+ */
+export function getSessionActionWindow(
+  session: SessionAllocation,
+  existingExtensions: SessionExtensionRecord[],
+  allSessions: SessionAllocation[],
+  now: Date = new Date()
+): SessionActionWindow {
+  const durationMins = deptSessionDefaultDurationMinutes(session.department_name);
+  const date = String(session.scheduled_date || '').slice(0, 10);
+  const startMins = parseTimeToMinutes(session.scheduled_time);
+
+  const normStatus = String(session.status || '').toLowerCase();
+  if (!date || startMins < 0 || normStatus === 'cancelled' || normStatus === 'stopped') {
+    return {
+      started: false,
+      ended: false,
+      showCancel: false,
+      showExtend: false,
+      canModifyExtension: false,
+      hasActiveExtension: false,
+      matchedExtensions: [],
+      extensionCount: 0,
+      totalExtendedMinutes: 0,
+      effectiveEndTimeLabel: '',
+      hasNextBookingOverlap: false,
+      durationMins,
+      elapsedMins: 0,
+      remainingMins: 0,
+      effectiveRemainingMins: 0,
+    };
+  }
+
+  const startMs = new Date(`${date}T${formatMinutesTo24h(startMins)}:00`).getTime();
+  const endMs = startMs + durationMins * 60_000;
+  const nowMs = now.getTime();
+  const elapsedMins = (nowMs - startMs) / 60_000;
+  const remainingMins = (endMs - nowMs) / 60_000;
+
+  const started = elapsedMins >= 0;
+
+  const originalStartPrefix = minutesToLocalDateTime(date, startMins).slice(0, 16);
+  const baseEndMins = startMins + durationMins;
+  let latestExtEndMins = baseEndMins;
+  let activeExtension: SessionExtensionRecord | undefined;
+  const matchedExtensions: SessionExtensionRecord[] = [];
+  const seenWindowKeys = new Set<string>();
+
+  for (const ext of existingExtensions) {
+    if (Number(ext.registration_id) !== Number(session.registration_id)) continue;
+    if (Number(ext.staff_id) !== Number(session.staff_id)) continue;
+    if (String(ext.original_start || '').slice(0, 16) !== originalStartPrefix) continue;
+    const st = String(ext.extension_status || 'pending').toLowerCase();
+    if (st !== 'pending' && st !== 'approved') continue;
+    if (ext.active_block === false) continue;
+
+    const extStartKey = String(ext.extended_start || '').slice(0, 16);
+    const extEndKey = String(ext.extended_end || '').slice(0, 16);
+    const winKey = `${extStartKey}->${extEndKey}`;
+    if (seenWindowKeys.has(winKey)) continue;
+    seenWindowKeys.add(winKey);
+    matchedExtensions.push(ext);
+
+    const extEndMins = localDateTimeToMinutes(ext.extended_end, date);
+    if (extEndMins >= latestExtEndMins || !activeExtension) {
+      if (extEndMins > latestExtEndMins) latestExtEndMins = extEndMins;
+      activeExtension = ext;
+    }
+  }
+  matchedExtensions.sort(
+    (a, b) => localDateTimeToMinutes(a.extended_end, date) - localDateTimeToMinutes(b.extended_end, date)
+  );
+  const extensionCount = matchedExtensions.length;
+  const totalExtendedMinutes = Math.max(0, latestExtEndMins - baseEndMins);
+  const hasActiveExtension = Boolean(activeExtension);
+  const latestExtEndMs = startMs + (latestExtEndMins - startMins) * 60_000;
+  const effectiveEndMs = Math.max(endMs, latestExtEndMs);
+  const effectiveEndTimeLabel = formatMinutesTo24h(Math.max(baseEndMins, latestExtEndMins));
+  const effectiveRemainingMins = (effectiveEndMs - nowMs) / 60_000;
+  const ended = effectiveRemainingMins < 0;
+
+  const buf = getBookingBufferMinutesForDepartment(session.department_name);
+  const extendedEndMins = latestExtEndMins + durationMins;
+  const hasNextBookingOverlap = allSessions.some((other) => {
+    if (other.id === session.id) return false;
+    if (String(other.scheduled_date || '').slice(0, 10) !== date) return false;
+    if (Number(other.staff_id) !== Number(session.staff_id)) return false;
+    if (String(other.status || '').toLowerCase() === 'cancelled') return false;
+    const otherStart = parseTimeToMinutes(other.scheduled_time);
+    return otherStart >= startMins && otherStart < extendedEndMins + buf;
+  });
+
+  // First 15 min window (for 30m session: [0, 15) so it hands off cleanly to the last-15m Extend window at 15m)
+  const inCancelWindow =
+    durationMins <= 30
+      ? elapsedMins >= 0 && elapsedMins < SCHEDULING_CONSTANTS.STOP_SESSION_WINDOW_MINS
+      : elapsedMins >= 0 && elapsedMins <= SCHEDULING_CONSTANTS.STOP_SESSION_WINDOW_MINS;
+
+  // One-time extension policy: Extend button shows ONLY in the last 15 mins before scheduled end
+  // when no active extension exists yet and no adjacent booking overlaps.
+  const inBaseExtendWindow = remainingMins >= 0 && remainingMins <= 15;
+  const inExtendWindow = !hasActiveExtension && inBaseExtendWindow;
+
+  return {
+    started,
+    ended,
+    showCancel: inCancelWindow,
+    showExtend: inExtendWindow && !hasNextBookingOverlap,
+    canModifyExtension: hasActiveExtension,
+    hasActiveExtension,
+    activeExtension,
+    matchedExtensions,
+    extensionCount,
+    totalExtendedMinutes,
+    effectiveEndTimeLabel,
+    hasNextBookingOverlap,
+    durationMins,
+    elapsedMins,
+    remainingMins,
+    effectiveRemainingMins,
+  };
+}
+
+/**
+ * Normalizes legacy PHP / Supabase appointment_type values ('video_call', 'online', 'in-person', 'regular')
+ * into canonical 'In-Person' | 'Online'. Mirrors legacy specialist_dashboard.php rule where
+ * appointment_type === 'video_call' OR a non-empty meeting_link denotes an online consultation.
+ */
+export function normalizeAppointmentType(
+  value?: string | null,
+  meetingLink?: string | null
+): 'In-Person' | 'Online' {
+  const norm = String(value || '').trim().toLowerCase();
+  const hasLink = String(meetingLink || '').trim().length > 0;
+  if (
+    norm === 'online' ||
+    norm === 'video_call' ||
+    norm === 'video call' ||
+    norm === 'telehealth' ||
+    norm === 'virtual' ||
+    (norm !== 'in-person' && norm !== 'regular' && hasLink)
+  ) {
+    return 'Online';
+  }
+  return 'In-Person';
+}
+
+export function isOnlineSession(session: {
+  appointment_type?: string | null;
+  meeting_link?: string | null;
+}): boolean {
+  return normalizeAppointmentType(session.appointment_type, session.meeting_link) === 'Online';
+}
+
+/**
+ * Resolves the host meeting URL for an Online consultation.
+ * Returns null for In-Person sessions so Start Meeting (Host) is never shown for normal clinic visits.
+ */
+export function resolveMeetingHostUrl(session: {
+  appointment_type?: string | null;
+  meeting_platform?: string | null;
+  meeting_link?: string | null;
+}): string | null {
+  if (!isOnlineSession(session)) return null;
+  const rawLink = String(session.meeting_link || '').trim();
+  if (rawLink) {
+    return /^https?:\/\//i.test(rawLink) ? rawLink : `https://${rawLink}`;
+  }
+  const platform = String(session.meeting_platform || '').trim().toLowerCase();
+  if (platform.includes('zoom')) return 'https://zoom.us/start';
+  if (platform.includes('teams')) return 'https://teams.microsoft.com';
+  return 'https://meet.google.com/sixs-telehealth';
 }
 

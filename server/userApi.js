@@ -1,15 +1,27 @@
-import { supabase, supabaseAdmin, isSupabaseConfigured } from './supabase.js';
+import { supabaseAdmin, isSupabaseConfigured } from './supabase.js';
+
+/**
+ * Keep the IT-issued password (shown to IT for hand-over, legacy staff credential mail)
+ * in a table only IT Support / Super Admin can read — never in profiles or JWT metadata.
+ */
+async function storeInitialPassword(userId, password) {
+  if (!userId || !password) return;
+  const { error } = await supabaseAdmin
+    .from('profile_credentials')
+    .upsert({ user_id: userId, initial_password: password, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) console.warn('profile_credentials upsert notice:', error.message);
+}
 
 /**
  * Fetch all users from Supabase (combining auth.users and public.profiles)
  */
-export async function getUsersFromSupabase() {
+export async function getUsersFromSupabase({ includeCredentials = false } = {}) {
   if (!isSupabaseConfigured() || !supabaseAdmin) {
     return { success: false, message: 'Supabase is not configured' };
   }
 
   try {
-    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.listUsers();
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
     if (authErr) {
       return { success: false, message: authErr.message };
     }
@@ -20,6 +32,12 @@ export async function getUsersFromSupabase() {
     }
 
     const profMap = new Map((profData || []).map((p) => [p.id, p]));
+    // Initial (IT-issued) passwords are only disclosed to the IT console (legacy it_dashboard users tab).
+    let credMap = new Map();
+    if (includeCredentials) {
+      const { data: creds } = await supabaseAdmin.from('profile_credentials').select('user_id, initial_password');
+      credMap = new Map((creds || []).map((c) => [c.user_id, c.initial_password]));
+    }
 
     const users = (authData?.users || []).map((u) => {
       const prof = profMap.get(u.id) || {};
@@ -31,13 +49,13 @@ export async function getUsersFromSupabase() {
         email: u.email || '',
         full_name: prof.full_name || meta.full_name || u.email || 'User',
         role: prof.role || meta.role || 'Specialist',
-        password: meta.initial_password || prof.initial_password || '',
+        password: includeCredentials ? credMap.get(u.id) || '' : '',
         branch_id: prof.branch_id || meta.branch_id || 1,
         branch_name: prof.branch_name || meta.branch_name || 'Bengaluru - Main High Performance Centre',
         is_active: prof.is_active !== undefined ? prof.is_active : true,
         is_locked: prof.is_suspended || false,
-        ams_permission: prof.ams_permission !== undefined ? prof.ams_permission : true,
         centre_head_permission: prof.centre_head_permission || false,
+        registration_id: prof.registration_id ?? null,
         last_login: u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : 'Never',
         created_at: u.created_at
       };
@@ -48,6 +66,57 @@ export async function getUsersFromSupabase() {
     console.error('Error fetching users from Supabase:', err);
     return { success: false, message: err.message };
   }
+}
+
+/** Roles that appear as bookable specialists (same list as isClinicalSpecialistRole in src/lib/supabase.ts). */
+const CLINICAL_ROLES = [
+  'specialist', 'physio', 'doctor', 'coach', 'centre head', 'center head', 'department head',
+  'nutrition', 'psychology', 'biomechan', 'counsellor',
+];
+const isClinicalRole = (role) => CLINICAL_ROLES.some((r) => String(role || '').toLowerCase().includes(r));
+
+/**
+ * Every internal staff member gets a public.staff row (attendance, leave and payroll link to it). Only clinical roles
+ * are bookable: the booking lists filter by role (filterStaffByExistingUsers / isClinicalSpecialistRole).
+ * Portal users (athletes, visitors, interns, college coordinators) are not staff.
+ */
+const NON_STAFF_ROLES = ['athlete', 'visitor', 'intern', 'college coordinator', 'college/company'];
+const isInternalStaffRole = (role) => {
+  const r = String(role || '').trim().toLowerCase();
+  return Boolean(r) && !NON_STAFF_ROLES.some((x) => r === x || r === `${x}s`);
+};
+
+const newStaffCode = () => `CSS-STF-${Date.now().toString(36).toUpperCase()}`;
+
+/**
+ * Create the staff row of a new specialist together with every department they work in.
+ * No department is guessed: without one, the specialist cannot be booked until it is assigned.
+ * @returns {Promise<string | null>} an error message, or null when everything was saved
+ */
+export async function createStaffWithDepartments(db, { userId, fullName, email, designation, departmentIds, primaryDepartmentId }) {
+  const ids = [...new Set((Array.isArray(departmentIds) ? departmentIds : []).map(Number).filter((n) => n > 0))];
+  const primaryId = ids.includes(Number(primaryDepartmentId)) ? Number(primaryDepartmentId) : ids[0] ?? null;
+
+  const { data: staff, error } = await db
+    .from('staff')
+    .insert([{
+      user_id: userId,
+      staff_id: newStaffCode(),
+      full_name: fullName,
+      email,
+      designation,
+      primary_department_id: primaryId,
+      is_active: true,
+    }])
+    .select('id')
+    .single();
+  if (error || !staff?.id) return error?.message || 'The staff record was not created.';
+  if (ids.length === 0) return null;
+
+  const { error: mapError } = await db.from('specialist_departments').insert(
+    ids.map((id) => ({ staff_id: staff.id, department_id: id, is_primary: id === primaryId, is_active: true }))
+  );
+  return mapError ? mapError.message : null;
 }
 
 /**
@@ -68,7 +137,7 @@ export async function createUserInSupabase(userData) {
       : cleanUsername.includes('@')
       ? cleanUsername.toLowerCase()
       : `${cleanUsername.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user'}@sixscss.com`;
-    const cleanPassword = (userData.password || 'password123').trim();
+    const cleanPassword = String(userData.password || '').trim();
     if (cleanPassword.length < 6) {
       return { success: false, message: 'Password must be at least 6 characters long.' };
     }
@@ -82,8 +151,6 @@ export async function createUserInSupabase(userData) {
       role: cleanRole,
       branch_id: branchId,
       branch_name: branchName,
-      initial_password: cleanPassword,
-      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
       centre_head_permission: userData.centre_head_permission || false
     };
 
@@ -102,20 +169,13 @@ export async function createUserInSupabase(userData) {
       }
     }
 
-    if (!newUser && supabase) {
-      const signupRes = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: cleanPassword,
-        options: { data: metadata }
-      });
-      if (signupRes.error) {
-        return { success: false, message: signupRes.error.message };
-      }
-      newUser = signupRes.data?.user || null;
-    }
-
     if (!newUser) {
-      return { success: false, message: 'Failed to create Auth user in Supabase.' };
+      return {
+        success: false,
+        message: process.env.SUPABASE_SERVICE_ROLE_KEY
+          ? 'Failed to create Auth user in Supabase.'
+          : 'SUPABASE_SERVICE_ROLE_KEY is required on the server to create user accounts.'
+      };
     }
 
     // 2. Upsert complete profile details into public.profiles table
@@ -127,11 +187,9 @@ export async function createUserInSupabase(userData) {
       phone: userData.phone || null,
       is_active: userData.is_active !== undefined ? userData.is_active : true,
       is_suspended: userData.is_locked || false,
-      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
       centre_head_permission: userData.centre_head_permission || false,
       username: cleanUsername,
       branch_name: branchName,
-      initial_password: cleanPassword,
       updated_at: new Date().toISOString()
     };
 
@@ -148,21 +206,24 @@ export async function createUserInSupabase(userData) {
       }
     }
 
-    // 3. If specialist/clinician/coach, also populate public.staff record
-    const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
-    if (clinicalRoles.some(r => cleanRole.toLowerCase().includes(r))) {
-      try {
-        await supabaseAdmin.from('staff').insert([{
-          user_id: newUser.id,
-          staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
-          full_name: cleanFullName,
-          email: cleanEmail,
-          designation: cleanRole,
-          primary_department_id: userData.department_id || 1,
-          is_active: true
-        }]);
-      } catch (staffErr) {
-        console.warn('Could not insert staff record (ignorable):', staffErr.message);
+    await storeInitialPassword(newUser.id, cleanPassword);
+
+    // 3. Every internal staff member gets a staff record; clinicians also get their departments
+    let warning;
+    if (isInternalStaffRole(cleanRole)) {
+      const staffError = await createStaffWithDepartments(supabaseAdmin, {
+        userId: newUser.id,
+        fullName: cleanFullName,
+        email: cleanEmail,
+        designation: cleanRole,
+        departmentIds: userData.department_ids,
+        primaryDepartmentId: userData.primary_department_id
+      });
+      if (staffError) {
+        console.warn('Staff record / departments not saved:', staffError);
+        warning = isClinicalRole(cleanRole)
+          ? `The account was created, but the departments were not saved: ${staffError}. Set them in the Departments column of the user list (User & Access).`
+          : `The account was created, but the staff record was not saved: ${staffError}.`;
       }
     }
 
@@ -177,12 +238,11 @@ export async function createUserInSupabase(userData) {
       branch_name: branchName,
       is_active: userData.is_active !== undefined ? userData.is_active : true,
       is_locked: userData.is_locked || false,
-      ams_permission: userData.ams_permission !== undefined ? userData.ams_permission : true,
       centre_head_permission: userData.centre_head_permission || false,
       last_login: 'Never'
     };
 
-    return { success: true, user: formattedAccount };
+    return { success: true, user: formattedAccount, ...(warning ? { warning } : {}) };
   } catch (err) {
     console.error('Error creating user in Supabase:', err);
     return { success: false, message: err.message };
@@ -211,8 +271,6 @@ export async function updateUserInSupabase(id, updates) {
     if (updates.role) meta.role = updates.role;
     if (updates.branch_id !== undefined) meta.branch_id = updates.branch_id;
     if (updates.branch_name) meta.branch_name = updates.branch_name;
-    if (updates.password) meta.initial_password = updates.password;
-    if (updates.ams_permission !== undefined) meta.ams_permission = updates.ams_permission;
     if (updates.centre_head_permission !== undefined) meta.centre_head_permission = updates.centre_head_permission;
 
     if (Object.keys(meta).length > 0) {
@@ -234,10 +292,8 @@ export async function updateUserInSupabase(id, updates) {
     if (updates.role) profileUpdates.role = updates.role;
     if (updates.branch_id !== undefined) profileUpdates.branch_id = updates.branch_id;
     if (updates.branch_name) profileUpdates.branch_name = updates.branch_name;
-    if (updates.password) profileUpdates.initial_password = updates.password;
     if (updates.is_active !== undefined) profileUpdates.is_active = updates.is_active;
     if (updates.is_locked !== undefined) profileUpdates.is_suspended = updates.is_locked;
-    if (updates.ams_permission !== undefined) profileUpdates.ams_permission = updates.ams_permission;
     if (updates.centre_head_permission !== undefined) profileUpdates.centre_head_permission = updates.centre_head_permission;
 
     if (Object.keys(profileUpdates).length > 0) {
@@ -251,11 +307,14 @@ export async function updateUserInSupabase(id, updates) {
       }
     }
 
+    if (authUpdates.password) {
+      await storeInitialPassword(id, authUpdates.password);
+    }
+
     // 3. Keep public.staff and joining_submissions aligned when role changes
     if (updates.role) {
       const cleanRole = String(updates.role).trim();
-      const clinicalRoles = ['specialist', 'physio', 'doctor', 'coach', 'centre head', 'nutrition', 'psychology'];
-      const isClinical = clinicalRoles.some((r) => cleanRole.toLowerCase().includes(r));
+      const isStaff = isInternalStaffRole(cleanRole);
 
       try {
         const { data: existingStaff } = await supabaseAdmin
@@ -267,26 +326,23 @@ export async function updateUserInSupabase(id, updates) {
         if (existingStaff && existingStaff.length > 0) {
           await supabaseAdmin
             .from('staff')
-            .update({ designation: cleanRole, is_active: isClinical, updated_at: new Date().toISOString() })
+            .update({ designation: cleanRole, is_active: isStaff, updated_at: new Date().toISOString() })
             .eq('user_id', id);
-        } else if (isClinical) {
+        } else if (isStaff) {
           const { data: prof } = await supabaseAdmin
             .from('profiles')
             .select('full_name, email')
             .eq('id', id)
             .maybeSingle();
           if (prof?.full_name) {
-            await supabaseAdmin.from('staff').insert([
-              {
-                user_id: id,
-                staff_id: 'CSS-STF-' + String(Date.now()).slice(-4),
-                full_name: prof.full_name,
-                email: prof.email || null,
-                designation: cleanRole,
-                primary_department_id: 1,
-                is_active: true,
-              },
-            ]);
+            const staffError = await createStaffWithDepartments(supabaseAdmin, {
+              userId: id,
+              fullName: prof.full_name,
+              email: prof.email || null,
+              designation: cleanRole,
+              departmentIds: [],
+            });
+            if (staffError) console.warn('Staff role sync notice:', staffError);
           }
         }
       } catch (staffSyncErr) {

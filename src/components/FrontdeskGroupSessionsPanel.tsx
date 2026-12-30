@@ -6,8 +6,10 @@ import {
   parseTimeToMinutes,
 } from '../lib/schedulingRules';
 import { deptSessionDefaultDurationMinutes } from '../lib/departmentHelpers';
-import { apiInsertRecord } from '../lib/db';
-import { useAuth } from '../context/AuthContext';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { bookGroupSession, DEFAULT_GROUP_CAPACITY } from '../lib/groupSessions';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from './ClosedDayNotice';
 
 export interface GroupSessionRecord {
   id: number | string;
@@ -27,6 +29,8 @@ export interface GroupSessionRecord {
   athlete_count?: number;
   enrolled?: number;
   member_ids?: Array<number | string>;
+  capacity?: number;
+  status?: string;
 }
 
 interface FrontdeskGroupSessionsPanelProps {
@@ -75,7 +79,6 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
   groupSessionsList,
   onGroupSessionCreated,
 }) => {
-  const { usersList } = useAuth();
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -88,51 +91,19 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
   const [slots, setSlots] = useState<SlotOption[]>([]);
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [selectedTime, setSelectedTime] = useState<string>('');
+  const [capacity, setCapacity] = useState<number>(DEFAULT_GROUP_CAPACITY);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ text: string; ok: boolean } | null>(null);
 
-  // Merge staffList with Specialist users from usersList so newly created specialists appear cleanly
-  const availableDepartmentSpecialists = useMemo(() => {
-    if (!selectedDeptId) return [];
-    const deptObj = departmentsList.find((d) => String(d.id) === selectedDeptId);
-    const deptName = (deptObj?.name || '').trim().toLowerCase();
-
-    const byKey = new Map<string, { staff_id: number; full_name: string }>();
-
-    staffList.forEach((s) => {
-      const sDeptId = String(s.department_id || '');
-      const sDeptName = String(s.department_name || '').trim().toLowerCase();
-      if (sDeptId === selectedDeptId || (deptName && sDeptName === deptName)) {
-        const name = String(s.full_name || s.name || '').trim();
-        if (name) {
-          byKey.set(name.toLowerCase(), {
-            staff_id: Number(s.id || s.staff_id || 0),
-            full_name: name,
-          });
-        }
-      }
-    });
-
-    // If no mapped staff found for that department yet, include specialists/HODs cleanly
-    if (byKey.size === 0) {
-      usersList
-        .filter((u) => {
-          const r = (u.role || '').toLowerCase();
-          return r.includes('specialist') || r.includes('centre head');
-        })
-        .forEach((u, idx) => {
-          const name = String(u.full_name || u.username || '').trim();
-          if (name && !byKey.has(name.toLowerCase())) {
-            byKey.set(name.toLowerCase(), {
-              staff_id: Number(u.id) || 500 + idx,
-              full_name: name,
-            });
-          }
-        });
-    }
-
-    return Array.from(byKey.values());
-  }, [selectedDeptId, departmentsList, staffList, usersList]);
+  const availableDepartmentSpecialists = useMemo(
+    () =>
+      selectedDeptId
+        ? staffList
+            .filter((s) => s.is_active !== false && staffWorksInDepartment(s, selectedDeptId))
+            .map((s) => ({ staff_id: Number(s.id), full_name: String(s.full_name || '') }))
+        : [],
+    [selectedDeptId, staffList]
+  );
 
   // People search dropdown (triggered at 2+ characters like legacy PHP)
   const searchMatches = useMemo(() => {
@@ -153,9 +124,12 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     [departmentsList, selectedDeptId]
   );
 
+  const { closedMessage } = useClosedDays();
+  const closedReason = closedMessage(selectedDate);
+
   // Build available time slots whenever specialist / date / unlock changes
   useEffect(() => {
-    if (!selectedStaffId || !selectedDate || !selectedDeptObj) {
+    if (!selectedStaffId || !selectedDate || !selectedDeptObj || closedReason) {
       setSlots([]);
       setSelectedSlotIdx(null);
       setSelectedTime('');
@@ -191,7 +165,7 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     setSlots(generated);
     setSelectedSlotIdx(null);
     setSelectedTime('');
-  }, [selectedStaffId, selectedDate, selectedDeptObj, unlockSlots, todayStr]);
+  }, [selectedStaffId, selectedDate, selectedDeptObj, unlockSlots, todayStr, closedReason]);
 
   // Reset specialist & slot when department or date changes
   const handleDeptOrDateChange = (newDeptId: string, newDate: string) => {
@@ -246,6 +220,7 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     selectedStaffId > 0 &&
     Boolean(selectedDate) &&
     Boolean(selectedTime) &&
+    !closedReason &&
     !isSubmitting;
 
   const handleBookGroupSession = async () => {
@@ -253,89 +228,56 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
     setIsSubmitting(true);
     const groupName = `Group Session - ${selectedDate} ${selectedTime}`;
     setFeedback({ text: 'Creating group session...', ok: true });
+    const closed = await closedDayError(selectedDate);
+    if (closed) {
+      setFeedback({ text: closed, ok: false });
+      setIsSubmitting(false);
+      return;
+    }
 
-    const createdId = Date.now();
-    const createdGroup: GroupSessionRecord = {
-      id: createdId,
-      group_name: groupName,
-      name: groupName,
-      title: groupName,
-      scheduled_date: selectedDate,
-      scheduled_time: selectedTime,
-      department_id: Number(selectedDeptId),
-      assigned_staff_id: selectedStaffId,
-      specialist_name: selectedStaffName,
-      lead_staff_name: selectedStaffName,
-      coach_specialist: selectedStaffName,
-      athlete_names: selectedMembers.map((m) => m.name).join(', '),
-      athlete_count: selectedMembers.length,
-      enrolled: selectedMembers.length,
-      member_ids: selectedMembers.map((m) => m.id),
-    };
-
-    const dbGroupRes = await apiInsertRecord<any>('group_sessions', {
-      title: groupName,
-      sport_type: selectedDeptObj?.name || 'Group Session',
-      department_id: Number(selectedDeptId),
-      department_name: selectedDeptObj?.name || '',
-      lead_staff_id: selectedStaffId,
-      lead_staff_name: selectedStaffName,
-      scheduled_date: selectedDate,
-      scheduled_time: `${selectedDate} ${selectedTime}`,
-      location: 'High Performance Centre',
-      capacity: Math.max(selectedMembers.length, 15),
-      athlete_names: selectedMembers.map((m) => m.name).join(', '),
-      athlete_count: selectedMembers.length,
-      member_ids: selectedMembers.map((m) => m.id),
-      status: 'scheduled',
+    const saved = await bookGroupSession({
+      departmentId: Number(selectedDeptId),
+      staffId: selectedStaffId,
+      date: selectedDate,
+      time: selectedTime,
+      patientIds: selectedMembers.map((m) => m.id),
+      capacity,
     });
+    if (saved.error || saved.id === null) {
+      setFeedback({ text: saved.error || 'The group session was not saved. Please try again.', ok: false });
+      setIsSubmitting(false);
+      return;
+    }
 
-    const resolvedGroup: GroupSessionRecord = {
-      ...createdGroup,
-      id: dbGroupRes.data?.id ?? createdId,
-    };
-
-    const existingLocal = loadLocalGroupSessions();
-    saveLocalGroupSessions([resolvedGroup, ...existingLocal]);
-
-    // Build session allocation entries for each selected athlete
-    const newAllocations = await Promise.all(
-      selectedMembers.map(async (member, idx) => {
-        const regIdNum = Number(member.id) || 0;
-        let dbAllocId: number | string = createdId + idx + 1;
-        if (regIdNum > 0) {
-          const allocRes = await apiInsertRecord<any>('session_allocations', {
-            registration_id: regIdNum,
-            staff_id: selectedStaffId,
-            department_id: Number(selectedDeptId),
-            scheduled_date: selectedDate,
-            scheduled_time: selectedTime,
-            session_type: groupName,
-            appointment_type: 'Group Session',
-            status: 'scheduled',
-          });
-          if (allocRes.data?.id) dbAllocId = allocRes.data.id;
-        }
-        return {
-          id: dbAllocId,
-          registration_id: regIdNum,
-          athlete_name: member.name,
-          staff_id: selectedStaffId,
-          specialist_name: selectedStaffName,
-          department_id: Number(selectedDeptId),
-          department_name: selectedDeptObj?.name || '',
-          scheduled_date: selectedDate,
-          scheduled_time: selectedTime,
-          session_type: groupName,
-          appointment_type: 'Group Session',
-          status: 'scheduled',
-        };
-      })
+    onGroupSessionCreated(
+      {
+        id: saved.id,
+        title: groupName,
+        scheduled_date: selectedDate,
+        scheduled_time: selectedTime,
+        department_id: Number(selectedDeptId),
+        lead_staff_name: selectedStaffName,
+        athlete_names: selectedMembers.map((m) => m.name).join(', '),
+        athlete_count: selectedMembers.length,
+        capacity,
+        status: 'scheduled',
+      },
+      selectedMembers.map((member, idx) => ({
+        id: -(Date.now() + idx), // the real id arrives with the next refresh
+        registration_id: Number(member.id),
+        athlete_name: member.name,
+        staff_id: selectedStaffId,
+        specialist_name: selectedStaffName,
+        department_id: Number(selectedDeptId),
+        department_name: selectedDeptObj?.name || '',
+        scheduled_date: selectedDate,
+        scheduled_time: selectedTime,
+        session_type: groupName,
+        status: 'scheduled',
+      }))
     );
-
-    onGroupSessionCreated(resolvedGroup, newAllocations);
     setFeedback({
-      text: `Successfully booked ${selectedMembers.length} group appointment(s) with ${selectedStaffName}!`,
+      text: `Booked a group session for ${selectedMembers.length} patient(s) with ${selectedStaffName}.`,
       ok: true,
     });
     setSelectedMembers([]);
@@ -492,6 +434,8 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
           </div>
         </div>
 
+        <ClosedDayNotice message={closedReason} />
+
         {/* Unlock closed/past same-day slots */}
         <div className="flex items-center gap-2">
           <input
@@ -603,6 +547,22 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
           />
         </div>
 
+        {/* Maximum patients */}
+        <div>
+          <label htmlFor="groupCapacity" className="block text-sm font-semibold text-slate-600 mb-2">
+            Maximum patients
+          </label>
+          <input
+            type="number"
+            id="groupCapacity"
+            min={1}
+            max={200}
+            value={capacity || ''}
+            onChange={(e) => setCapacity(Number(e.target.value))}
+            className="w-full border border-slate-200 rounded-xl px-4 py-3 text-[#0a192f] focus:border-blue-500 outline-none shadow-sm bg-white text-sm"
+          />
+        </div>
+
         {/* Book Group Session Button */}
         <button
           type="button"
@@ -634,6 +594,7 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
                 rawNames.length > 90 ? `${rawNames.slice(0, 90)}…` : rawNames;
               const specName = gs.specialist_name || gs.coach_specialist || gs.lead_staff_name || '';
               const isAssigned = Boolean(gs.assigned_staff_id || specName);
+              const isCancelled = /^cancel/i.test(gs.status || '');
 
               return (
                 <div
@@ -643,12 +604,18 @@ export const FrontdeskGroupSessionsPanel: React.FC<FrontdeskGroupSessionsPanelPr
                   <div>
                     <p className="text-[#0a192f] font-bold text-sm">{title}</p>
                     <p className="text-slate-500 text-xs mt-0.5">
-                      Date: {gsDate} · Athletes: {athleteCount}
+                      Date: {gsDate}
+                      {gs.scheduled_date && gs.scheduled_time ? ` at ${gs.scheduled_time}` : ''} · Patients: {athleteCount}
+                      {gs.capacity ? ` of ${gs.capacity}` : ''}
                       {athleteNames ? ` · ${athleteNames}` : ''}
                     </p>
                   </div>
                   <div>
-                    {isAssigned ? (
+                    {isCancelled ? (
+                      <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                        Cancelled
+                      </span>
+                    ) : isAssigned ? (
                       <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 text-xs font-semibold">
                         ✅ {specName || 'Assigned'}
                       </span>

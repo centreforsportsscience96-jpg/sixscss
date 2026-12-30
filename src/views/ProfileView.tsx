@@ -20,29 +20,48 @@ import {
 import { OfficialPayslipModal, OfficialPayslipData } from '../components/OfficialPayslipModal';
 import { resolveStaffPayslip } from '../lib/payrollService';
 import { apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
+import { CountryCodeSelect } from '../components/CountryCodeSelect';
+import {
+  CountryCodeOption,
+  formatPhoneWithCountryCode,
+  parsePhoneWithCountryCode,
+} from '../lib/countryCodes';
 
 export const ProfileView: React.FC = () => {
-  const { user, role, activeBranch, updateUser } = useAuth();
+  const { user, role, activeBranch, updateUser, changePassword } = useAuth();
 
   // Profile Form State initialized matching legacy-php/my_profile.php
-  const [formData, setFormData] = useState({
-    full_name: user?.full_name || user?.name || 'Rahul A S',
-    email: user?.email || 'rahulas0431@gmail.com',
-    phone: user?.phone || '+91 84318 55738',
-    dob: '1996-05-15',
-    date_of_joining: '2026-11-01',
-    gender: 'Male',
-    blood_group: 'O+',
-    aadhaar_number: '5421 8902 3412',
-    pan_number: 'ABCDE1234F',
-    address: 'No. 503, 5th Floor Donata Marvel Apartment, Gokula Extension, Sundarnagar Mattikere, Bangalore 560054',
-    emergency_contact_name: 'Suresh Kumar',
-    emergency_contact_phone: '+91 98765 43210',
-    qualifications: 'BPT, MPT (Sports Biomechanics), CSCS',
-    specialization: 'Sports Medicine, Musculoskeletal Rehabilitation & Return-To-Play',
-    years_experience: '6 Years',
-    professional_aim: 'To pioneer high-performance biomechanical diagnostics and precision rehabilitation protocols across elite Indian Olympic and multi-sport athletes.',
-    photo_path: user?.avatar_url || ''
+  const [formData, setFormData] = useState(() => {
+    const initialPhone = parsePhoneWithCountryCode(user?.phone || '+91 84318 55738');
+    const initialEmergencyPhone = parsePhoneWithCountryCode('+91 98765 43210');
+    return {
+      full_name: user?.full_name || user?.name || 'Rahul A S',
+      email: user?.email || 'rahulas0431@gmail.com',
+      phone: formatPhoneWithCountryCode(initialPhone.dialCode, initialPhone.localNumber),
+      phone_country_iso: initialPhone.iso,
+      phone_country_code: initialPhone.dialCode,
+      phone_local: initialPhone.localNumber,
+      dob: '1996-05-15',
+      date_of_joining: '2026-11-01',
+      gender: 'Male',
+      blood_group: 'O+',
+      aadhaar_number: '5421 8902 3412',
+      pan_number: 'ABCDE1234F',
+      address: 'No. 503, 5th Floor Donata Marvel Apartment, Gokula Extension, Sundarnagar Mattikere, Bangalore 560054',
+      emergency_contact_name: 'Suresh Kumar',
+      emergency_contact_phone: formatPhoneWithCountryCode(
+        initialEmergencyPhone.dialCode,
+        initialEmergencyPhone.localNumber
+      ),
+      emergency_phone_country_iso: initialEmergencyPhone.iso,
+      emergency_phone_country_code: initialEmergencyPhone.dialCode,
+      emergency_phone_local: initialEmergencyPhone.localNumber,
+      qualifications: 'BPT, MPT (Sports Biomechanics), CSCS',
+      specialization: 'Sports Medicine, Musculoskeletal Rehabilitation & Return-To-Play',
+      years_experience: '6 Years',
+      professional_aim: 'To pioneer high-performance biomechanical diagnostics and precision rehabilitation protocols across elite Indian Olympic and multi-sport athletes.',
+      photo_path: user?.avatar_url || ''
+    };
   });
 
   const [imagePreview, setImagePreview] = useState<string | null>(user?.avatar_url || null);
@@ -67,20 +86,49 @@ export const ProfileView: React.FC = () => {
     const profileKey = `user_profile_${user?.id || user?.email || 'default'}`;
     const storageKey = `css_${profileKey}`;
 
+    const applyLoadedProfile = (loaded: any) => {
+      setFormData((prev) => {
+        const merged = { ...prev, ...loaded };
+        const parsedPhone = parsePhoneWithCountryCode(
+          loaded.phone ?? prev.phone,
+          loaded.phone_country_iso
+        );
+        const parsedEmergency = parsePhoneWithCountryCode(
+          loaded.emergency_contact_phone ?? prev.emergency_contact_phone,
+          loaded.emergency_phone_country_iso
+        );
+        const phoneLocal = loaded.phone_local ?? parsedPhone.localNumber;
+        const phoneCode = loaded.phone_country_code || parsedPhone.dialCode;
+        const emergencyLocal = loaded.emergency_phone_local ?? parsedEmergency.localNumber;
+        const emergencyCode = loaded.emergency_phone_country_code || parsedEmergency.dialCode;
+
+        return {
+          ...merged,
+          phone_country_iso: loaded.phone_country_iso || parsedPhone.iso,
+          phone_country_code: phoneCode,
+          phone_local: phoneLocal,
+          phone: formatPhoneWithCountryCode(phoneCode, phoneLocal),
+          emergency_phone_country_iso: loaded.emergency_phone_country_iso || parsedEmergency.iso,
+          emergency_phone_country_code: emergencyCode,
+          emergency_phone_local: emergencyLocal,
+          emergency_contact_phone: formatPhoneWithCountryCode(emergencyCode, emergencyLocal),
+        };
+      });
+      if (loaded.photo_path) setImagePreview(loaded.photo_path);
+    };
+
     const loadProfile = async () => {
       const dbRes = await apiLoadAppSetting<any>(profileKey);
       if (!active) return;
       if (dbRes.success && dbRes.found && dbRes.value) {
-        setFormData(prev => ({ ...prev, ...dbRes.value }));
-        if (dbRes.value.photo_path) setImagePreview(dbRes.value.photo_path);
+        applyLoadedProfile(dbRes.value);
         return;
       }
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          setFormData(prev => ({ ...prev, ...parsed }));
-          if (parsed.photo_path) setImagePreview(parsed.photo_path);
+          applyLoadedProfile(parsed);
         } catch (e) {
           console.warn('Error reading saved profile:', e);
         }
@@ -108,23 +156,63 @@ export const ProfileView: React.FC = () => {
     }
   };
 
+  const updatePhoneField = (
+    target: 'primary' | 'emergency',
+    country: CountryCodeOption | null,
+    localValue?: string
+  ) => {
+    setFormData((prev) => {
+      if (target === 'primary') {
+        const nextIso = country ? country.iso : prev.phone_country_iso;
+        const nextCode = country ? country.dialCode : prev.phone_country_code;
+        const nextLocal = localValue !== undefined ? localValue : prev.phone_local;
+        return {
+          ...prev,
+          phone_country_iso: nextIso,
+          phone_country_code: nextCode,
+          phone_local: nextLocal,
+          phone: formatPhoneWithCountryCode(nextCode, nextLocal),
+        };
+      }
+      const nextIso = country ? country.iso : prev.emergency_phone_country_iso;
+      const nextCode = country ? country.dialCode : prev.emergency_phone_country_code;
+      const nextLocal = localValue !== undefined ? localValue : prev.emergency_phone_local;
+      return {
+        ...prev,
+        emergency_phone_country_iso: nextIso,
+        emergency_phone_country_code: nextCode,
+        emergency_phone_local: nextLocal,
+        emergency_contact_phone: formatPhoneWithCountryCode(nextCode, nextLocal),
+      };
+    });
+  };
+
   // Handle Profile Save matching legacy save_my_profile.php
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     setFormMessage(null);
 
+    const payloadToSave = {
+      ...formData,
+      phone: formatPhoneWithCountryCode(formData.phone_country_code, formData.phone_local),
+      emergency_contact_phone: formatPhoneWithCountryCode(
+        formData.emergency_phone_country_code,
+        formData.emergency_phone_local
+      ),
+    };
+
     try {
       const profileKey = `user_profile_${user?.id || user?.email || 'default'}`;
       const storageKey = `css_${profileKey}`;
-      localStorage.setItem(storageKey, JSON.stringify(formData));
+      localStorage.setItem(storageKey, JSON.stringify(payloadToSave));
 
-      await apiSaveAppSetting(profileKey, formData);
+      await apiSaveAppSetting(profileKey, payloadToSave);
       if (user?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(user.id))) {
         await apiUpdateRecord('profiles', user.id, {
-          full_name: formData.full_name,
-          phone: formData.phone,
-          avatar_url: formData.photo_path,
+          full_name: payloadToSave.full_name,
+          phone: payloadToSave.phone,
+          avatar_url: payloadToSave.photo_path,
           updated_at: new Date().toISOString()
         });
       }
@@ -139,7 +227,7 @@ export const ProfileView: React.FC = () => {
   };
 
   // Handle Password Update matching legacy change_my_password.php
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordForm.currentPassword) {
       setPasswordMessage({ type: 'error', text: 'Please enter your current password.' });
@@ -154,12 +242,13 @@ export const ProfileView: React.FC = () => {
       return;
     }
 
-    if (user?.id) {
-      updateUser(String(user.id), { password: passwordForm.newPassword });
+    // Server verifies the current password before changing it (legacy change_my_password.php).
+    const result = await changePassword(passwordForm.currentPassword, passwordForm.newPassword);
+    setPasswordMessage({ type: result.success ? 'success' : 'error', text: result.message });
+    if (result.success) {
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setTimeout(() => setPasswordMessage(null), 4000);
     }
-    setPasswordMessage({ type: 'success', text: 'Password updated in database successfully.' });
-    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    setTimeout(() => setPasswordMessage(null), 4000);
   };
 
   // Prepare current user's official payslip voucher synced with IT payroll overrides + My Profile fields
@@ -297,14 +386,23 @@ export const ProfileView: React.FC = () => {
               <label htmlFor="phone" className="block text-sm font-medium text-slate-500 mb-1">
                 Phone Number
               </label>
-              <input
-                type="text"
-                id="phone"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
-                placeholder="+91 1234567890"
-              />
+              <div className="flex gap-2">
+                <CountryCodeSelect
+                  iso={formData.phone_country_iso}
+                  dialCode={formData.phone_country_code}
+                  onChange={(opt) => updatePhoneField('primary', opt)}
+                />
+                <input
+                  type="tel"
+                  id="phone"
+                  value={formData.phone_local}
+                  onChange={(e) =>
+                    updatePhoneField('primary', null, e.target.value.replace(/[^0-9\s-]/g, ''))
+                  }
+                  className="flex-1 min-w-0 px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                  placeholder="84318 55738"
+                />
+              </div>
             </div>
 
             <div>
@@ -437,14 +535,23 @@ export const ProfileView: React.FC = () => {
               <label htmlFor="emergency_contact_phone" className="block text-sm font-medium text-slate-500 mb-1">
                 Emergency Contact Phone
               </label>
-              <input
-                type="text"
-                id="emergency_contact_phone"
-                value={formData.emergency_contact_phone}
-                onChange={(e) => setFormData({ ...formData, emergency_contact_phone: e.target.value })}
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
-                placeholder="+91 1234567890"
-              />
+              <div className="flex gap-2">
+                <CountryCodeSelect
+                  iso={formData.emergency_phone_country_iso}
+                  dialCode={formData.emergency_phone_country_code}
+                  onChange={(opt) => updatePhoneField('emergency', opt)}
+                />
+                <input
+                  type="tel"
+                  id="emergency_contact_phone"
+                  value={formData.emergency_phone_local}
+                  onChange={(e) =>
+                    updatePhoneField('emergency', null, e.target.value.replace(/[^0-9\s-]/g, ''))
+                  }
+                  className="flex-1 min-w-0 px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-[#0a192f] font-medium placeholder-slate-400 focus:ring-2 focus:ring-[#005af5]/20 focus:border-[#005af5] outline-none"
+                  placeholder="98765 43210"
+                />
+              </div>
             </div>
           </div>
         </div>

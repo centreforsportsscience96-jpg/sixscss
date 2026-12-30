@@ -107,7 +107,7 @@ export const PhysioLibraryModal: React.FC<PhysioLibraryModalProps> = ({
         <div className="px-6 py-4 bg-gradient-to-r from-[#0a192f] to-[#005af5] text-white flex items-center justify-between">
           <div>
             <p className="text-[10px] font-black uppercase tracking-widest text-blue-200">
-              Legacy Physio Reference Library
+              Physio Reference Library
             </p>
             <h3 className="text-lg font-black">{title}</h3>
           </div>

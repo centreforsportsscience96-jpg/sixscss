@@ -217,17 +217,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onBackToHome }) => {
   const handleRoleSelect = (roleId: string) => {
     setSelectedRole(roleId);
     setErrorMessage('');
-    
-    // Autofill only when clicking IT Support; clear IT autofill when selecting any other role
-    if (roleId === 'IT Support') {
-      if (!username) {
-        setUsername('itsupport@css.com');
-        setPassword('qwerty123');
-      }
-    } else if (username.trim().toLowerCase() === 'itsupport@css.com') {
-      setUsername('');
-      setPassword('');
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -2,6 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult, apiInsertRecord, apiUpdateRecord } from '../lib/db';
 import {
+  countOpenTicketsFromList,
+  filterTicketsForViewer,
+  isItSupportRole,
+  IT_TICKETS_STORAGE_KEY,
+  notifyTicketsUpdated,
+  readLocalTickets,
+} from '../lib/ticketsService';
+import {
   Ticket,
   Plus,
   Search,
@@ -23,6 +31,7 @@ interface ITTicket {
   priority: 'Urgent' | 'High' | 'Medium' | 'Low';
   status: 'Open' | 'In Progress' | 'Resolved' | 'Closed';
   submitted_by: string;
+  requester_email?: string;
   user_role: string;
   branch_name: string;
   description: string;
@@ -35,17 +44,27 @@ const DEMO_TICKETS: ITTicket[] = [];
 
 export const TicketsView: React.FC = () => {
   const { user, role, activeBranch } = useAuth();
-  const [activeTab, setActiveTab] = useState<'open' | 'my_tickets' | 'resolved'>('open');
-  const [tickets, setTickets] = useState<ITTicket[]>([]);
+  const isItSupport = isItSupportRole(role);
+  const [activeTab, setActiveTab] = useState<'open' | 'my_tickets' | 'resolved'>(
+    isItSupportRole(role) ? 'open' : 'my_tickets'
+  );
+  const [tickets, setTickets] = useState<ITTicket[]>(() => readLocalTickets());
+  const [hasLoadedTickets, setHasLoadedTickets] = useState(false);
 
-  // Sync tickets mirror to localStorage
   useEffect(() => {
+    setActiveTab(isItSupport ? 'open' : 'my_tickets');
+  }, [isItSupport]);
+
+  // Sync tickets mirror to localStorage & notify IT Support badge listeners
+  useEffect(() => {
+    if (!hasLoadedTickets) return;
     try {
-      localStorage.setItem('sixs_it_tickets', JSON.stringify(tickets));
+      localStorage.setItem(IT_TICKETS_STORAGE_KEY, JSON.stringify(tickets));
     } catch (e) {
       console.warn('Error saving tickets to localStorage:', e);
     }
-  }, [tickets]);
+    notifyTicketsUpdated(countOpenTicketsFromList(tickets));
+  }, [tickets, hasLoadedTickets]);
 
   // Load tickets from Supabase it_tickets table on mount (authoritative DB state)
   useEffect(() => {
@@ -61,22 +80,25 @@ export const TicketsView: React.FC = () => {
           priority: r.priority || 'Medium',
           status: r.status || 'Open',
           submitted_by: r.requester_name || r.submitted_by || 'Staff',
-          user_role: r.department || 'Specialist',
+          requester_email: r.requester_email || undefined,
+          user_role: r.assigned_to || 'Staff',
           branch_name: r.department || activeBranch?.name || 'Bengaluru - Main High Performance Centre',
           description: r.description || '',
           resolution_remarks: r.resolution_notes || r.resolution_remarks,
           created_at: r.created_at ? new Date(r.created_at).toISOString().replace('T', ' ').substring(0, 16) : new Date().toISOString().substring(0, 16)
         }));
         setTickets(formatted);
+        notifyTicketsUpdated(countOpenTicketsFromList(formatted));
       } else {
-        try {
-          const saved = localStorage.getItem('sixs_it_tickets');
-          if (saved) setTickets(JSON.parse(saved));
-        } catch {
-          // Ignore offline cache errors
-        }
+        const cached = readLocalTickets();
+        setTickets(cached);
+        notifyTicketsUpdated(countOpenTicketsFromList(cached));
       }
-    }).catch(err => console.warn('Could not fetch tickets from DB:', err));
+      setHasLoadedTickets(true);
+    }).catch((err) => {
+      console.warn('Could not fetch tickets from DB:', err);
+      if (isMounted) setHasLoadedTickets(true);
+    });
     return () => { isMounted = false; };
   }, [activeBranch?.name]);
 
@@ -92,27 +114,44 @@ export const TicketsView: React.FC = () => {
     description: '',
   });
 
-  const filteredTickets = tickets.filter((t) => {
+  // Visibility rule:
+  // - IT Support dashboard sees all tickets raised by anyone across the clinic.
+  // - All other role dashboards see only tickets raised from their own account.
+  const visibleBaseTickets = filterTicketsForViewer(tickets, {
+    role,
+    userName: user?.full_name || user?.name,
+    userUsername: (user as any)?.username,
+    userEmail: user?.email,
+  });
+
+  const filteredTickets = visibleBaseTickets.filter((t) => {
     const matchesSearch =
       t.subject.toLowerCase().includes(search.toLowerCase()) ||
       t.ticket_number.toLowerCase().includes(search.toLowerCase()) ||
       t.submitted_by.toLowerCase().includes(search.toLowerCase());
     const matchesBranch = !activeBranch || activeBranch.id === 0 || t.branch_name === activeBranch.name;
-    
+
     if (activeTab === 'open') {
       return matchesSearch && matchesBranch && (t.status === 'Open' || t.status === 'In Progress');
     }
     if (activeTab === 'resolved') {
       return matchesSearch && matchesBranch && (t.status === 'Resolved' || t.status === 'Closed');
     }
-    // my_tickets
-    return matchesSearch && matchesBranch && t.submitted_by.toLowerCase().includes((user?.full_name || user?.name || '').toLowerCase());
+    // my_tickets: for non-IT roles, shows their active/open raised tickets; for IT Support, shows tickets they personally submitted
+    return isItSupport
+      ? matchesSearch && matchesBranch && filterTicketsForViewer([t], {
+          role: 'Requester',
+          userName: user?.full_name || user?.name,
+          userUsername: (user as any)?.username,
+          userEmail: user?.email,
+        }).length > 0
+      : matchesSearch && matchesBranch && (t.status === 'Open' || t.status === 'In Progress');
   });
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     const ticketNumber = `TCK-2026-${Math.floor(100 + Math.random() * 900)}`;
-    const submittedBy = user?.full_name || user?.name || 'Staff User';
+    const submittedBy = user?.full_name || user?.name || (user as any)?.username || 'Staff User';
     const branchName = activeBranch?.name || 'Bengaluru - Main High Performance Centre';
 
     const dbRes = await apiInsertRecord<any>('it_tickets', {
@@ -123,6 +162,7 @@ export const TicketsView: React.FC = () => {
       priority: newTicket.priority,
       status: 'Open',
       requester_name: submittedBy,
+      requester_email: user?.email || null,
       department: branchName
     });
 
@@ -134,30 +174,35 @@ export const TicketsView: React.FC = () => {
       priority: newTicket.priority,
       status: 'Open',
       submitted_by: submittedBy,
+      requester_email: user?.email || undefined,
       user_role: role,
       branch_name: branchName,
       description: newTicket.description,
       created_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
     };
-    setTickets([created, ...tickets]);
+    const nextTickets = [created, ...tickets];
+    setTickets(nextTickets);
+    setHasLoadedTickets(true);
+    notifyTicketsUpdated(countOpenTicketsFromList(nextTickets));
     setIsModalOpen(false);
     setNewTicket({ subject: '', category: 'Hardware', priority: 'Medium', description: '' });
   };
 
   const handleResolveTicket = (ticketId: number) => {
     const remarks = resolveRemarks || 'Resolved by IT Support Staff.';
-    setTickets(
-      tickets.map((t) =>
-        t.id === ticketId
-          ? {
-              ...t,
-              status: 'Resolved',
-              resolution_remarks: remarks,
-              resolved_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
-            }
-          : t
-      )
+    const nextTickets = tickets.map((t) =>
+      t.id === ticketId
+        ? {
+            ...t,
+            status: 'Resolved' as const,
+            resolution_remarks: remarks,
+            resolved_at: new Date().toISOString().replace('T', ' ').substring(0, 16),
+          }
+        : t
     );
+    setTickets(nextTickets);
+    setHasLoadedTickets(true);
+    notifyTicketsUpdated(countOpenTicketsFromList(nextTickets));
     setSelectedTicket(null);
     setResolveRemarks('');
 
@@ -199,9 +244,11 @@ export const TicketsView: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Active Open Queue</p>
+            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">
+              {isItSupport ? 'Active Open Queue' : 'My Open Tickets'}
+            </p>
             <p className="text-2xl font-black text-amber-600 mt-1">
-              {tickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length}
+              {visibleBaseTickets.filter((t) => t.status === 'Open' || t.status === 'In Progress').length}
             </p>
             <p className="text-2xs text-slate-500 mt-0.5">Awaiting resolution</p>
           </div>
@@ -212,9 +259,11 @@ export const TicketsView: React.FC = () => {
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">Resolved Tickets</p>
+            <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">
+              {isItSupport ? 'Resolved Tickets' : 'My Resolved Tickets'}
+            </p>
             <p className="text-2xl font-black text-emerald-600 mt-1">
-              {tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length}
+              {visibleBaseTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length}
             </p>
             <p className="text-2xs text-slate-500 mt-0.5">Average SLA: 2.4 hours</p>
           </div>
@@ -227,7 +276,7 @@ export const TicketsView: React.FC = () => {
           <div>
             <p className="text-3xs uppercase font-bold text-slate-400 tracking-wider">High / Urgent Priority</p>
             <p className="text-2xl font-black text-red-600 mt-1">
-              {tickets.filter((t) => (t.priority === 'Urgent' || t.priority === 'High') && t.status !== 'Resolved').length}
+              {visibleBaseTickets.filter((t) => (t.priority === 'Urgent' || t.priority === 'High') && t.status !== 'Resolved').length}
             </p>
             <p className="text-2xs text-red-500 font-semibold mt-0.5">Lab hardware & live clinical</p>
           </div>
@@ -239,17 +288,19 @@ export const TicketsView: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex border-b border-slate-200 bg-white rounded-t-2xl px-4 pt-3 overflow-x-auto gap-2">
-        <button
-          onClick={() => setActiveTab('open')}
-          className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'open'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Clock className="w-4 h-4" />
-          <span>Active Tickets Queue</span>
-        </button>
+        {isItSupport && (
+          <button
+            onClick={() => setActiveTab('open')}
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
+              activeTab === 'open'
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Clock className="w-4 h-4" />
+            <span>Active Tickets Queue</span>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('my_tickets')}
@@ -260,7 +311,7 @@ export const TicketsView: React.FC = () => {
           }`}
         >
           <Ticket className="w-4 h-4" />
-          <span>Submitted by Me</span>
+          <span>{isItSupport ? 'Submitted by Me' : 'My Raised Tickets'}</span>
         </button>
 
         <button
@@ -356,7 +407,7 @@ export const TicketsView: React.FC = () => {
                     Reported by <b>{ticket.submitted_by}</b> ({ticket.user_role}) on {ticket.created_at}
                   </span>
 
-                  {(role === 'IT Support' || role === 'Super Admin') && ticket.status !== 'Resolved' && (
+                  {isItSupport && ticket.status !== 'Resolved' && (
                     <button
                       onClick={() => setSelectedTicket(ticket)}
                       className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-3xs font-bold uppercase hover:bg-emerald-700 transition"

@@ -11,7 +11,19 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGetTableResult } from '../lib/db';
-import { loadDayAttendanceMap } from '../lib/attendanceService';
+import {
+  belongsTo,
+  DayKind,
+  dayResult,
+  monthDates,
+  monthlyReportRows,
+  ReportAttendance,
+  ReportLeave,
+  ReportPerson,
+  toCsv,
+} from '../lib/attendanceReport';
+import { localToday } from '../lib/closedDays';
+import { isWorkedAttendanceStatus } from '../lib/leaveAccrual';
 import {
   fetchAllAttendanceSettingsFromDb,
   loadAccessDeadlines,
@@ -63,13 +75,49 @@ interface StaffPresenceRow {
   user_id: number | string;
   staff_name: string;
   role: string;
-  status: 'Present' | 'Absent' | 'On Leave';
+  kind: DayKind;
+  status: string;
+  leave_code: string;
   start_ts: string | null;
   end_ts: string | null;
   working_days: number;
   is_afternoon_shift: boolean;
   has_lunch_lock: boolean;
 }
+
+/** Every row of a table: one request returns at most 1,000. */
+async function loadAllRows(table: string): Promise<any[] | null> {
+  if (!isSupabaseConfigured) {
+    const res = await apiGetTableResult<any>(table);
+    return res.success ? res.data : null;
+  }
+  const rows: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select('*').order('id').range(from, from + 999);
+    if (error) return null;
+    rows.push(...(data || []));
+    if ((data || []).length < 1000) return rows;
+  }
+}
+
+function downloadFile(name: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/** Calendar day of a timestamp in the browser's time zone */
+const localDay = (stamp?: string | null) => (stamp ? localToday(new Date(stamp)) : '');
+
+const toMinutes = (hhmm: string) => {
+  const [h, m] = String(hhmm || '').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
 
 interface StaffAttendanceHubProps {
   onBack?: () => void;
@@ -81,22 +129,46 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
   isITSupport,
 }) => {
   const { usersList } = useAuth();
-  const [cycleDate, setCycleDate] = useState(new Date().toISOString().slice(0, 10));
-  const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'absent'>('all');
+  const [cycleDate, setCycleDate] = useState(localToday());
+  const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'absent' | 'leave'>('all');
   const [superAdminEnabled, setSuperAdminEnabled] = useState(() => loadSuperAdminAsStaff());
   const [grants, setGrants] = useState(() => loadAttendanceGrants());
   const [clearedLocks, setClearedLocks] = useState(() => loadLunchLockClears());
-  const [dbRecords, setDbRecords] = useState<any[]>([]);
-  const [dayMap, setDayMap] = useState<Map<number, any>>(new Map());
+  const [records, setRecords] = useState<{
+    attendance: ReportAttendance[];
+    leaves: ReportLeave[];
+    holidays: { holiday_date: string; holiday_name?: string | null }[];
+    since: Record<string, string>;
+  } | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    apiGetTableResult<any>('staff_attendance')
-      .then((res) => {
-        if (active && res.success) setDbRecords(res.data);
+    Promise.all([
+      loadAllRows('staff_attendance'),
+      loadAllRows('leave_requests'),
+      loadAllRows('staff_holidays'),
+      loadAllRows('profiles'),
+    ])
+      .then(([attendance, leaves, holidays, profiles]) => {
+        if (!active) return;
+        // Without all of these, people on leave or on a holiday would be shown as absent
+        if (!attendance || !leaves || !holidays) {
+          setLoadError(true);
+          return;
+        }
+        setLoadError(false);
+        setRecords({
+          attendance,
+          leaves,
+          holidays,
+          since: Object.fromEntries((profiles || []).map((p) => [String(p.id), localDay(p.created_at)])),
+        });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
 
     fetchAllAttendanceSettingsFromDb()
       .then((settings) => {
@@ -107,12 +179,6 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
       })
       .catch(() => {});
 
-    loadDayAttendanceMap(cycleDate)
-      .then((m) => {
-        if (active) setDayMap(m);
-      })
-      .catch(() => {});
-
     return () => {
       active = false;
     };
@@ -120,7 +186,7 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
 
   const deadlines = useMemo(() => loadAccessDeadlines(), []);
 
-  const staffRows: StaffPresenceRow[] = useMemo(() => {
+  const people = useMemo(() => {
     const excluded = new Set([
       'intern',
       'interns',
@@ -139,92 +205,65 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
       return true;
     });
 
-    return eligibleUsers.map((u) => {
-      const numericUserId = Number(u.id);
-      const dayState = Number.isFinite(numericUserId) && numericUserId > 0 ? dayMap.get(numericUserId) : undefined;
-      const uNameLower = (u.full_name || '').trim().toLowerCase();
-      const dbMatch = dbRecords.find(
-        (rec) =>
-          (String(rec.user_id || '') === String(u.id) ||
-            (Number(rec.staff_id) > 0 && Number(rec.staff_id) === numericUserId) ||
-            (uNameLower && (rec.staff_name || '').trim().toLowerCase() === uNameLower)) &&
-          (!rec.attendance_date || rec.attendance_date === cycleDate) &&
-          (!rec.date || rec.date === cycleDate)
-      );
+    return eligibleUsers;
+  }, [usersList, superAdminEnabled]);
 
-      let status: StaffPresenceRow['status'] = 'Absent';
-      let startTs: string | null = null;
-      let endTs: string | null = null;
-      let hasLunchLock = false;
-
-      if (dayState && dayState.status !== 'not_marked') {
-        status = dayState.status === 'on_leave' ? 'On Leave' : 'Present';
-        startTs = dayState.clock_in || null;
-        endTs = dayState.clock_out || null;
-        hasLunchLock = dayState.status === 'out_of_office';
-      } else if (dbMatch) {
-        const dbStatusLower = String(dbMatch.status || '').trim().toLowerCase();
-        status =
-          dbStatusLower === 'on leave'
-            ? 'On Leave'
-            : dbStatusLower === 'absent'
-            ? 'Absent'
-            : 'Present';
-        const dbLogs = Array.isArray(dbMatch.logs) ? dbMatch.logs : [];
-        const endLog = dbLogs.find((l: any) => l?.action === 'end_of_day');
-        startTs = dbMatch.start_ts || dbMatch.clock_in || dbLogs[0]?.time || null;
-        endTs = dbMatch.end_ts || dbMatch.clock_out || endLog?.time || null;
-        if (String(dbMatch.start_type || '').toLowerCase() === 'out_of_office' && !endTs) {
-          hasLunchLock = true;
-        }
-      }
-
-      const workingDays = dbRecords.filter(
-        (rec) =>
-          (String(rec.user_id || '') === String(u.id) ||
-            (Number(rec.staff_id) > 0 && Number(rec.staff_id) === numericUserId) ||
-            (uNameLower && (rec.staff_name || '').trim().toLowerCase() === uNameLower)) &&
-          ['present', 'completed', 'out of office', 'in_office', 'out_of_office'].includes(
-            String(rec.status || '').trim().toLowerCase()
-          )
-      ).length;
-
-      const grantKey = `${u.id}_${cycleDate}`;
-      if (grants[grantKey] && status === 'Absent') {
-        status = 'Present';
-      }
-
-      const clearKey = `${u.id}_${cycleDate}`;
-      if (clearedLocks[clearKey]) {
-        hasLunchLock = false;
-      }
-
-      return {
-        user_id: u.id,
-        staff_name: u.full_name || u.username,
-        role: u.role,
-        status,
-        start_ts: startTs,
-        end_ts: endTs,
-        working_days: workingDays || (status === 'Present' ? 1 : 0),
-        is_afternoon_shift: deadlines.afternoon_user_ids.includes(String(u.id)),
-        has_lunch_lock: hasLunchLock,
-      };
+  /** Everything the report needs about one person */
+  const reportFor = useMemo(() => {
+    if (!records) return null;
+    const now = new Date();
+    return people.map((u) => {
+      const person: ReportPerson = { id: String(u.id), name: u.full_name || u.username, role: u.role };
+      const attendance = records.attendance.filter((r) => belongsTo(person, r));
+      const leaves = records.leaves.filter((l) => belongsTo(person, l));
+      const worked = attendance.map((r) => String(r.date || '').slice(0, 10)).filter(Boolean).sort()[0];
+      const account = records.since[person.id];
+      const since = account && worked ? (worked < account ? worked : account) : account;
+      const afternoon = deadlines.afternoon_user_ids.includes(person.id);
+      const on = (date: string) =>
+        dayResult({
+          date,
+          today: localToday(now),
+          nowMinutes: now.getHours() * 60 + now.getMinutes(),
+          deadlineMinutes: toMinutes(afternoon ? deadlines.afternoon_deadline_time : deadlines.deadline_time),
+          holidays: records.holidays,
+          attendance,
+          leaves,
+          since,
+        });
+      return { person, attendance, afternoon, on };
     });
-  }, [
-    usersList,
-    superAdminEnabled,
-    dayMap,
-    dbRecords,
-    cycleDate,
-    grants,
-    clearedLocks,
-    deadlines.afternoon_user_ids,
-  ]);
+  }, [people, records, deadlines]);
+
+  const staffRows: StaffPresenceRow[] = useMemo(
+    () =>
+      (reportFor || []).map(({ person, attendance, afternoon, on }) => {
+        const result = on(cycleDate);
+        const record = attendance.find((r) => String(r.date || '').slice(0, 10) === cycleDate);
+        const outNow = String(record?.start_type || '').toLowerCase() === 'out_of_office' && !record?.clock_out;
+        return {
+          user_id: person.id,
+          staff_name: person.name,
+          role: person.role,
+          kind: result.kind,
+          status: result.label || 'No data yet',
+          leave_code: result.leaveCode,
+          start_ts: record?.clock_in || null,
+          end_ts: record?.clock_out || null,
+          working_days: new Set(
+            attendance.filter((r) => isWorkedAttendanceStatus(r.status)).map((r) => String(r.date || '').slice(0, 10))
+          ).size,
+          is_afternoon_shift: afternoon,
+          has_lunch_lock: outNow && !clearedLocks[`${person.id}_${cycleDate}`],
+        };
+      }),
+    [reportFor, cycleDate, clearedLocks]
+  );
 
   const filteredRows = useMemo(() => {
-    if (statusFilter === 'present') return staffRows.filter((r) => r.status === 'Present');
-    if (statusFilter === 'absent') return staffRows.filter((r) => r.status === 'Absent');
+    if (statusFilter === 'present') return staffRows.filter((r) => r.kind === 'present');
+    if (statusFilter === 'absent') return staffRows.filter((r) => r.kind === 'absent');
+    if (statusFilter === 'leave') return staffRows.filter((r) => r.kind === 'leave' || Boolean(r.leave_code));
     return staffRows;
   }, [staffRows, statusFilter]);
 
@@ -252,26 +291,27 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
   };
 
   const handleDownloadCsv = () => {
-    const headers = ['UID', 'Staff Identity', 'Role', 'Status', 'In', 'Out', 'Working Days'];
+    const headers = ['Date', 'UID', 'Staff Identity', 'Role', 'Status', 'Leave Type', 'In', 'Out', 'Working Days'];
     const rows = filteredRows.map((r) => [
+      cycleDate,
       r.user_id,
       r.staff_name,
       r.role,
       r.status,
+      r.leave_code,
       formatLogIntervalTime(r.start_ts),
       formatLogIntervalTime(r.end_ts),
       r.working_days,
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.map((v) => `"${v}"`).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `staff_attendance_${cycleDate}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadFile(`staff_attendance_${cycleDate}.csv`, toCsv([headers, ...rows]));
+  };
+
+  const handleDownloadMonth = () => {
+    if (!reportFor) return;
+    const month = cycleDate.slice(0, 7);
+    const dates = monthDates(month);
+    const rows = monthlyReportRows(month, reportFor.map(({ person, on }) => ({ person, days: dates.map(on) })));
+    downloadFile(`staff_attendance_month_${month}.csv`, toCsv(rows));
   };
 
   return (
@@ -305,6 +345,12 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
         </div>
       )}
 
+      {loadError && (
+        <p role="alert" className="p-3.5 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-bold">
+          Attendance, leave or holidays could not be loaded, so the reports are switched off. Please refresh the page.
+        </p>
+      )}
+
       {/* Control Strip matching legacy-php/it_staff_attendance.php */}
       <div className="bg-white/80 backdrop-blur-xl border border-slate-200/80 p-4 rounded-2xl shadow-sm inline-flex flex-wrap items-center gap-5">
         <div className="flex items-center gap-2.5">
@@ -314,7 +360,7 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
           <input
             type="date"
             value={cycleDate}
-            onChange={(e) => setCycleDate(e.target.value)}
+            onChange={(e) => e.target.value && setCycleDate(e.target.value)}
             className="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer"
           />
         </div>
@@ -327,12 +373,13 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
           </label>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'present' | 'absent')}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
             className="bg-transparent border-none text-sm font-bold text-[#0a192f] focus:ring-0 cursor-pointer outline-none"
           >
             <option value="all">All Staff</option>
             <option value="present">Present Only</option>
             <option value="absent">Absent Only</option>
+            <option value="leave">On Leave Only</option>
           </select>
         </div>
 
@@ -341,10 +388,20 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
         <button
           type="button"
           onClick={handleDownloadCsv}
-          className="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2"
+          disabled={!reportFor || loadError}
+          className="disabled:opacity-50 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2"
         >
           <Download size={13} />
-          Download Report
+          Day report
+        </button>
+        <button
+          type="button"
+          onClick={handleDownloadMonth}
+          disabled={!reportFor || loadError}
+          className="disabled:opacity-50 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2"
+        >
+          <Calendar size={13} />
+          Month report
         </button>
 
         {isITSupport && (
@@ -397,15 +454,15 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
               {filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={isITSupport ? 6 : 5} className="p-16 text-center text-sm font-bold text-slate-400">
-                    No staff data records found for this cycle.
+                    {reportFor || loadError ? 'No staff data records found for this cycle.' : 'Loading…'}
                   </td>
                 </tr>
               ) : (
                 filteredRows.map((row) => {
                   const statusStyle =
-                    row.status === 'Present'
+                    row.kind === 'present'
                       ? 'bg-emerald-50 text-emerald-600 border-emerald-100 font-black'
-                      : row.status === 'Absent'
+                      : row.kind === 'absent'
                       ? 'bg-red-50 text-red-600 border-red-100 font-black'
                       : 'bg-amber-50 text-amber-700 border-amber-100 font-black';
 
@@ -453,7 +510,7 @@ export const StaffAttendanceHub: React.FC<StaffAttendanceHubProps> = ({
                           <span
                             className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border ${statusStyle}`}
                           >
-                            {row.status.toUpperCase()}
+                            {row.status}{row.leave_code && row.kind === 'leave' ? ` · ${row.leave_code}` : ''}
                           </span>
                           {isITSupport && row.has_lunch_lock && (
                             <button

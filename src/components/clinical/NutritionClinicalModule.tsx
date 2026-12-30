@@ -1,21 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Apple, CheckCircle2, ClipboardList, Printer, QrCode, Save, X } from 'lucide-react';
+import { Apple, ClipboardList, Printer, QrCode, X } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import {
   NutritionFullReportRecord,
-  NutritionRecallTokenRecord,
-  ReportEditRequestRecord
+  NutritionRecallTokenRecord
 } from '../../types';
 import {
   calculateNutritionHeiScore,
   readLocalRecords,
   STORAGE_KEYS,
+  upsertLocalRecord,
   writeLocalRecords
 } from '../../lib/departmentHelpers';
-import { evaluateReportEditAccess, loadReportEditRequests } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, resolveReportLink } from '../../lib/reportOwnership';
+import { mirrorRows } from '../../lib/recordSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
-import { CrossDeptHistorySidebar } from './CrossDeptHistorySidebar';
-import { ReportEditAccessBar } from './ReportEditAccessBar';
+import { ReportHistorySidebar } from './ReportHistorySidebar';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
+import { ReportEditAccessBar, ReportSaveButtons } from './ReportEditAccessBar';
+import { useReportEdit } from './useReportEdit';
 import { ClinicalModuleProps } from './types';
 
 const ANTHRO_ROWS: [string, string, string][] = [
@@ -108,7 +111,6 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
   sessionAllocationId,
   initialReportId,
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [reports, setReports] = useState<NutritionFullReportRecord[]>([]);
@@ -120,7 +122,6 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [showRecallModal, setShowRecallModal] = useState(false);
   const [activeRecall, setActiveRecall] = useState<NutritionRecallTokenRecord | null>(null);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
-  const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -135,64 +136,72 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
 
       if (isSupabaseConfigured) {
         try {
-          const { data: rData } = await supabase
+          const { data: rData, error: rError } = await supabase
             .from('nutrition_session_reports')
             .select('*')
             .eq('athlete_id', athlete.id)
             .order('created_at', { ascending: false });
-          if (Array.isArray(rData) && rData.length > 0) {
-            localReports = rData as NutritionFullReportRecord[];
+          if (!rError && Array.isArray(rData)) {
+            localReports = mirrorRows(rData as NutritionFullReportRecord[], localReports);
           }
-          const { data: recData } = await supabase
+          const { data: recData, error: recError } = await supabase
             .from('nutrition_dietary_recalls')
             .select('*')
             .eq('registration_id', athlete.id)
             .order('created_at', { ascending: false });
-          if (Array.isArray(recData) && recData.length > 0) {
-            localRecalls = recData as NutritionRecallTokenRecord[];
+          if (!recError && Array.isArray(recData)) {
+            localRecalls = mirrorRows(recData as NutritionRecallTokenRecord[], localRecalls);
           }
         } catch {
           // Local fallback
         }
       }
 
-      const reqs = await loadReportEditRequests();
       if (!mounted) return;
       setReports(localReports);
       setRecalls(localRecalls);
-      setEditRequests(reqs);
 
-      const initialMatch = initialReportId ? localReports.find((r) => r.id === initialReportId) : localReports[0];
+      // Opened from an appointment: only this appointment's own report, otherwise a new one.
+      const initialMatch = initialReportId
+        ? localReports.find((r) => r.id === initialReportId)
+        : sessionAllocationId
+        ? findOwnReportForSession(localReports, sessionAllocationId, specialistId)
+        : localReports[0];
       if (initialMatch) {
         setSelectedId(initialMatch.id || null);
         setPayload({
           ...makeEmptyNutritionPayload(athlete.full_name, athlete.sport_type, specialistName),
           ...(initialMatch.report_payload || {})
         });
+      } else {
+        setSelectedId(null);
+        setPayload(makeEmptyNutritionPayload(athlete.full_name, athlete.sport_type, specialistName));
       }
     };
     loadAll();
     return () => {
       mounted = false;
     };
-  }, [athlete.id, athlete.full_name, athlete.sport_type, specialistName, initialReportId]);
+  }, [athlete.id, athlete.full_name, athlete.sport_type, specialistName, specialistId, sessionAllocationId, initialReportId]);
 
   const selectedReport = useMemo(
     () => reports.find((r) => r.id === selectedId) || null,
     [reports, selectedId]
   );
 
-  const rawEditAccess = evaluateReportEditAccess(
-    selectedReport?.id,
-    !selectedReport?.specialist_id || Number(selectedReport.specialist_id) === Number(specialistId),
-    Boolean(selectedReport?.specialist_free_edit_used),
-    editRequests,
-    'nutrition_report'
-  );
-  const editAccess = {
-    ...rawEditAccess,
-    canEdit: !propReadOnly && rawEditAccess.canEdit
-  };
+  const reportEdit = useReportEdit<Record<string, any>>({
+    contextType: 'nutrition_report',
+    report: selectedReport,
+    specialistId,
+    readOnly: propReadOnly,
+    form: payload,
+    setForm: setPayload,
+    fromVersion: (row) => ({
+      ...makeEmptyNutritionPayload(athlete.full_name, athlete.sport_type, specialistName),
+      ...(row.report_payload || {})
+    })
+  });
+  const editAccess = reportEdit.access;
 
   const heiMeta = useMemo(() => calculateNutritionHeiScore(payload), [payload]);
 
@@ -242,19 +251,22 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
       created_at: new Date().toISOString()
     };
 
+    if (isSupabaseConfigured) {
+      // id comes from the table's sequence: a Date.now() id overflows INTEGER and the insert is rejected.
+      const { id: _tempId, ...row } = newRec;
+      const { data, error } = await supabase.from('nutrition_dietary_recalls').insert(row).select('id').single();
+      if (error) {
+        onNotify?.(`Could not save the dietary recall: ${error.message}`, 'warning');
+        return;
+      }
+      if (data?.id) newRec.id = Number(data.id);
+    }
+
     const all = readLocalRecords<NutritionRecallTokenRecord>(STORAGE_KEYS.NUTRITION_RECALLS, []);
     writeLocalRecords(STORAGE_KEYS.NUTRITION_RECALLS, [newRec, ...all]);
     setRecalls([newRec, ...recalls]);
     setActiveRecall(newRec);
     setShowRecallModal(true);
-
-    if (isSupabaseConfigured) {
-      try {
-        await supabase.from('nutrition_dietary_recalls').insert([newRec]);
-      } catch {
-        // Fallback persisted locally
-      }
-    }
     onNotify?.('24-Hour Dietary Recall QR & shareable link generated.', 'success');
   };
 
@@ -265,6 +277,22 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
       status: markSubmitted ? 'Submitted' : activeRecall.status,
       submitted_at: markSubmitted ? new Date().toISOString() : activeRecall.submitted_at
     };
+    if (isSupabaseConfigured && Number(updated.id) > 0 && Number(updated.id) <= 2147483647) {
+      const { error } = await supabase
+        .from('nutrition_dietary_recalls')
+        .update({
+          status: updated.status,
+          submitted_at: updated.submitted_at ?? null,
+          meals_payload: updated.meals_payload,
+          specialist_comments: updated.specialist_comments,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', Number(updated.id));
+      if (error) {
+        onNotify?.(`Could not save the dietary recall: ${error.message}`, 'warning');
+        return;
+      }
+    }
     const nextList = recalls.map((r) => (r.id === updated.id ? updated : r));
     setRecalls(nextList);
     const all = readLocalRecords<NutritionRecallTokenRecord>(STORAGE_KEYS.NUTRITION_RECALLS, []);
@@ -277,23 +305,24 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
     onNotify?.(markSubmitted ? 'Dietary recall submitted & reviewed.' : 'Dietary recall comments saved.', 'success');
   };
 
-  const handleSaveReport = async (completeSession = false) => {
+  const handleSaveReport = async (final: boolean) => {
     if (!editAccess.canEdit) {
-      onNotify?.('Nutrition report is locked. Request IT edit access.', 'warning');
+      onNotify?.('Nutrition report cannot be changed now.', 'warning');
       return;
     }
     setSaving(true);
     const isUpdating = Boolean(selectedReport?.id);
+    const link = resolveReportLink(selectedReport, { sessionAllocationId, departmentId });
     const record: NutritionFullReportRecord = {
       id: selectedReport?.id || Date.now(),
       athlete_id: athlete.id,
       specialist_id: specialistId,
       specialist_name: specialistName,
-      department_id: departmentId,
-      appointment_id: sessionAllocationId || null,
+      department_id: link.departmentId,
+      appointment_id: link.appointmentId,
       hei_score: heiMeta.score,
       report_payload: { ...payload, hei_score: heiMeta.score },
-      specialist_free_edit_used: isUpdating ? true : false,
+      is_final: final,
       created_at: selectedReport?.created_at || new Date().toISOString()
     };
 
@@ -302,34 +331,41 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
         const dbRow = {
           athlete_id: athlete.id,
           specialist_id: specialistId,
-          department_id: departmentId,
-          appointment_id: sessionAllocationId || null,
+          department_id: link.departmentId,
+          appointment_id: link.appointmentId,
           hei_score: record.hei_score,
           report_payload: record.report_payload,
-          specialist_free_edit_used: record.specialist_free_edit_used
+          is_final: final
         };
         if (isUpdating && selectedReport?.id) {
-          await supabase.from('nutrition_session_reports').update(dbRow).eq('id', selectedReport.id);
+          const { data, error } = await supabase.from('nutrition_session_reports').update(dbRow).eq('id', selectedReport.id).select('id');
+          if (error) throw error;
+          if (!data?.length) throw new Error('you may not change this report');
         } else {
-          const { data } = await supabase.from('nutrition_session_reports').insert([dbRow]).select();
+          const { data, error } = await supabase.from('nutrition_session_reports').insert([dbRow]).select();
+          if (error) throw error;
           if (data?.[0]?.id) record.id = data[0].id;
         }
-        if (completeSession && sessionAllocationId) {
-          await supabase.from('session_allocations').update({ status: 'completed' }).eq('id', sessionAllocationId);
-        }
-      } catch {
-        // Fallback locally
+      } catch (err: any) {
+        onNotify?.(`Nutrition report was not saved: ${err?.message || 'please try again'}`, 'warning');
+        setSaving(false);
+        return;
       }
     }
 
-    const existing = readLocalRecords<NutritionFullReportRecord>(STORAGE_KEYS.NUTRITION_REPORTS, []);
-    const merged = isUpdating ? existing.map((r) => (r.id === record.id ? record : r)) : [record, ...existing];
-    writeLocalRecords(STORAGE_KEYS.NUTRITION_REPORTS, merged);
-    setReports(merged.filter((r) => Number(r.athlete_id) === athlete.id));
+    upsertLocalRecord(STORAGE_KEYS.NUTRITION_REPORTS, record);
+    setReports((prev) => (isUpdating ? prev.map((r) => (r.id === record.id ? record : r)) : [record, ...prev]));
     setSelectedId(record.id || null);
 
-    if (completeSession) onSessionCompleted?.();
-    onNotify?.('Youth Athlete Nutritional Assessment saved.', 'success');
+    onNotify?.(
+      editAccess.isFinal
+        ? 'New version saved. The report is locked again.'
+        : final
+        ? 'Final report saved and locked.'
+        : 'Draft saved. You can carry on with it later.',
+      'success'
+    );
+    reportEdit.reload();
     setSaving(false);
   };
 
@@ -359,20 +395,11 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
         </div>
       </div>
 
-      <ReportEditAccessBar
-        access={editAccess}
-        contextType="nutrition_report"
-        contextId={selectedReport?.id}
-        requesterStaffId={specialistId}
-        requesterName={specialistName}
-        onRequestSubmitted={() => loadReportEditRequests().then(setEditRequests)}
-      />
+      <ReportEditAccessBar {...reportEdit.bar} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-3">
-          <CrossDeptHistorySidebar
-            athleteId={athlete.id}
-            currentKind="nutrition"
+        <div className={`lg:col-span-3 ${RECORD_SIDE_PANEL}`}>
+          <ReportHistorySidebar
             sameDeptTitle="Previous Reports"
             sameDeptEntries={reports.map((r) => ({
               id: r.id || 0,
@@ -383,6 +410,7 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
             }))}
             selectedSameDeptId={selectedId}
             onSelectSameDept={(id) => {
+              reportEdit.showVersion(null);
               const found = reports.find((r) => r.id === id);
               if (found) {
                 setSelectedId(found.id || null);
@@ -554,12 +582,7 @@ export const NutritionClinicalModule: React.FC<ClinicalModuleProps> = ({
             </div>
 
             <div className="flex flex-wrap justify-end gap-3 pt-2 border-t border-slate-100 no-print">
-              <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => handleSaveReport(false)} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black flex items-center gap-1.5 disabled:opacity-50">
-                <Save className="w-4 h-4" /> Save Nutrition Report
-              </button>
-              <button type="button" disabled={saving || !editAccess.canEdit} onClick={() => handleSaveReport(true)} className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black flex items-center gap-1.5 disabled:opacity-50">
-                <CheckCircle2 className="w-4 h-4" /> Finalize &amp; Complete Session
-              </button>
+              <ReportSaveButtons access={editAccess} saving={saving} onDraft={() => handleSaveReport(false)} onFinal={() => handleSaveReport(true)} />
             </div>
           </div>
         </div>

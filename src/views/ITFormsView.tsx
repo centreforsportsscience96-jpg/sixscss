@@ -35,7 +35,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { JoiningInformationFormView } from './JoiningInformationFormView';
 import { PublicRegistrationFormView } from './PublicRegistrationFormView';
+import { FeedbackAdmin } from './internship/FeedbackAdmin';
 import { JoiningSubmission } from '../types';
+import { DepartmentPicker, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
+import { roleRequiresDepartment } from '../lib/staffDepartments';
+import { isClinicalSpecialistRole } from '../lib/supabase';
 import { apiGetTableResult, apiLoadAppSetting, apiSaveAppSetting } from '../lib/db';
 import { WORLD_SPORTS } from '../lib/worldSports';
 
@@ -120,7 +124,8 @@ export const ITFormsView: React.FC = () => {
     deleteJoiningSubmission,
     onboardCandidateSubmission, 
     syncSubmissionsToDatabase,
-    branchesList 
+    branchesList,
+    departmentsList
   } = useAuth();
   
   const [activeTab, setActiveTab] = useState<'registrations' | 'joining' | 'feedback' | 'coach'>('registrations');
@@ -273,18 +278,11 @@ export const ITFormsView: React.FC = () => {
 
   const [copiedJoinLink, setCopiedJoinLink] = useState(false);
   const [copiedRegLink, setCopiedRegLink] = useState(false);
+  const [copiedCoachLink, setCopiedCoachLink] = useState(false);
   const [schemaSavedAlert, setSchemaSavedAlert] = useState(false);
 
-  // Submissions State for Registrations Form
-  const [submissions, setSubmissions] = useState<any[]>(() => {
-    try {
-      const pub = localStorage.getItem('sixs_public_registrations');
-      const pubList = pub ? JSON.parse(pub) : [];
-      return [...pubList];
-    } catch (e) {
-      return [];
-    }
-  });
+  // Submissions for the Registrations tab: the registrations table (legacy it_joining_form.php read it from MySQL).
+  const [submissions, setSubmissions] = useState<any[]>([]);
   const [viewingSubmission, setViewingSubmission] = useState<any | null>(null);
 
   // Modals for filling forms directly from IT Console
@@ -299,6 +297,7 @@ export const ITFormsView: React.FC = () => {
     role: 'Specialist',
     branch_id: branchesList[0]?.id || 1
   });
+  const [onboardDepts, setOnboardDepts] = useState(EMPTY_DEPARTMENT_SELECTION);
   const [onboardError, setOnboardError] = useState('');
 
   const getFullShareableUrl = (type: 'join' | 'register') => {
@@ -339,15 +338,19 @@ export const ITFormsView: React.FC = () => {
     }
   };
 
-  const refreshSubmissions = () => {
-    try {
-      const pub = localStorage.getItem('sixs_public_registrations');
-      const pubList = pub ? JSON.parse(pub) : [];
-      setSubmissions(pubList);
-    } catch (e) {
-      console.warn('Error refreshing registrations:', e);
-    }
-  };
+  const refreshSubmissions = React.useCallback(async () => {
+    const res = await apiGetTableResult<any>('registrations', {
+      select: 'id, athlete_uid, full_name, email, phone, category, sport_type, college, batch_code, reg_date, created_at',
+      orderBy: 'created_at',
+      ascending: false,
+      limit: 500,
+    });
+    if (res.success) setSubmissions(res.data);
+    else console.warn('Error loading registrations:', res.error);
+  }, []);
+  useEffect(() => {
+    void refreshSubmissions();
+  }, [refreshSubmissions]);
 
   const saveFields = (newFields: RegistrationField[]) => {
     setFields(newFields);
@@ -428,6 +431,7 @@ export const ITFormsView: React.FC = () => {
       role: defaultRole,
       branch_id: activeBranch?.id || branchesList[0]?.id || 1
     });
+    setOnboardDepts(EMPTY_DEPARTMENT_SELECTION);
     setOnboardError('');
     setSelectedCandidateToOnboard(candidate);
   };
@@ -440,12 +444,19 @@ export const ITFormsView: React.FC = () => {
       setOnboardError('Please provide both username and password.');
       return;
     }
+    const isClinical = isClinicalSpecialistRole(onboardForm.role);
+    if (roleRequiresDepartment(onboardForm.role) && onboardDepts.ids.length === 0) {
+      setOnboardError(`Choose at least one department for this ${onboardForm.role}.`);
+      return;
+    }
 
     const res = await onboardCandidateSubmission(selectedCandidateToOnboard.id, {
       username: onboardForm.username.trim(),
       password: onboardForm.password.trim(),
       role: onboardForm.role,
-      branch_id: Number(onboardForm.branch_id)
+      branch_id: Number(onboardForm.branch_id),
+      department_ids: isClinical ? onboardDepts.ids : [],
+      primary_department_id: isClinical ? onboardDepts.primaryId : undefined
     });
 
     if (!res.success) {
@@ -458,7 +469,7 @@ export const ITFormsView: React.FC = () => {
     const role = onboardForm.role;
     setSelectedCandidateToOnboard(null);
 
-    alert(`Candidate ${candidateName} has been onboarded successfully! User account "@${username}" created under role "${role}". They can now log in.`);
+    alert(`Candidate ${candidateName} has been onboarded successfully! User account "@${username}" created under role "${role}". They can now log in.${res.warning ? `\n\n${res.warning}` : ''}`);
   };
 
   const filteredSubmissions = submissions.filter(s => {
@@ -1096,40 +1107,8 @@ export const ITFormsView: React.FC = () => {
       {/* TAB 3: FEEDBACK FORM */}
       {/* ------------------------------------------------------------- */}
       {activeTab === 'feedback' && (
-        <div className="bg-white/90 backdrop-blur-2xl border border-white/50 rounded-3xl p-8 shadow-xl shadow-slate-200/50 space-y-6 animate-in">
-          <div className="flex items-center justify-between border-b pb-4">
-            <div>
-              <h2 className="text-lg font-black text-[#0a192f]">Feedback Form Customizer &amp; Analytics</h2>
-              <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-0.5">
-                Surveys for interns, athletes, and patient consultation feedback
-              </p>
-            </div>
-            <button
-              onClick={() => alert('New feedback survey question generator launched.')}
-              className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black transition flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" /> Add Survey Question
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Clinical Care Rating</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">4.9 / 5.0</p>
-              <span className="text-3xs text-emerald-600 font-bold">100% Patient Satisfaction</span>
-            </div>
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Intern Program Score</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">4.8 / 5.0</p>
-              <span className="text-3xs text-blue-600 font-bold">Comprehensive Mentorship</span>
-            </div>
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100">
-              <p className="text-2xs uppercase font-extrabold text-slate-400 tracking-wider">Survey Responses</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">Active</p>
-              <span className="text-3xs text-slate-400 font-semibold">Real-time feedback loop enabled</span>
-            </div>
-          </div>
-        </div>
+        // Legacy it_joining_form.php feedback tab: build / publish the intern feedback form and read responses.
+        <FeedbackAdmin canEdit />
       )}
 
       {/* ------------------------------------------------------------- */}
@@ -1145,17 +1124,22 @@ export const ITFormsView: React.FC = () => {
               </p>
             </div>
             <button
-              onClick={handleCopyGatewayLink}
+              onClick={() => {
+                // Legacy coach_registration_form.php public link.
+                void navigator.clipboard.writeText(`${window.location.origin}/#coach-register`).catch(() => {});
+                setCopiedCoachLink(true);
+                setTimeout(() => setCopiedCoachLink(false), 2000);
+              }}
               className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition flex items-center gap-1.5 shadow-sm"
             >
-              <Copy className="w-4 h-4" /> Copy Coach Portal Link
+              <Copy className="w-4 h-4" /> {copiedCoachLink ? 'Link Copied!' : 'Copy Coach Registration Link'}
             </button>
           </div>
 
           <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-3">
             <h3 className="font-extrabold text-sm text-slate-900">Coach Gateway Calibration</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Coaches registering through the public gateway are automatically routed to the Coach Portal where they can view athlete readiness, squad attendance, and schedule high performance consultations.
+              Coaches register through the public coach form ({`${typeof window !== 'undefined' ? window.location.origin : ''}/#coach-register`}). Registrations are reviewed and onboarded from Onboard → Coach, after which the coach signs in with the Coach role and sees the athletes who listed their e-mail.
             </p>
           </div>
         </div>
@@ -1259,6 +1243,15 @@ export const ITFormsView: React.FC = () => {
                   ))}
                 </select>
               </div>
+
+              {isClinicalSpecialistRole(onboardForm.role) && (
+                <DepartmentPicker
+                  departments={departmentsList}
+                  value={onboardDepts}
+                  onChange={setOnboardDepts}
+                  required={roleRequiresDepartment(onboardForm.role)}
+                />
+              )}
 
               <div className="flex gap-2 pt-2">
                 <button
@@ -1589,11 +1582,11 @@ export const ITFormsView: React.FC = () => {
             <PublicRegistrationFormView
               onClose={() => {
                 setShowRegFormModal(false);
-                refreshSubmissions();
+                void refreshSubmissions();
               }}
               onSuccess={() => {
-                setShowRegFormModal(false);
-                refreshSubmissions();
+                // Keep the modal open so the success screen (UID / intern login) stays visible.
+                void refreshSubmissions();
               }}
             />
           </div>

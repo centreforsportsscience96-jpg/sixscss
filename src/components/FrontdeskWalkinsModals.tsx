@@ -9,6 +9,29 @@ import {
   WalkinNoteEntry,
 } from '../lib/walkinWorkflowService';
 import { DEMO_PACKAGES } from '../lib/supabase';
+import { staffWorksInDepartment } from '../lib/staffDepartments';
+import { closedDayError, useClosedDays } from '../lib/useClosedDays';
+import { ClosedDayNotice } from './ClosedDayNotice';
+
+/** Blocks a booking popup on closed days and shows why a booking was not saved. */
+function useBookingGuard(date: string) {
+  const { closedMessage } = useClosedDays();
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const closed = closedMessage(date);
+
+  const save = async (book: () => Promise<void>) => {
+    setSaveError(null);
+    try {
+      const nowClosed = await closedDayError(date);
+      if (nowClosed) setSaveError(nowClosed);
+      else await book();
+    } catch (err: any) {
+      setSaveError(err?.message || 'The appointment was not saved. Please try again.');
+    }
+  };
+
+  return { closed, notice: closed || saveError, save };
+}
 
 // -----------------------------------------------------------------------------
 // 1. REGISTRATION DETAILS FULL-SCREEN WINDOW (legacy-php lines 2939-3125)
@@ -355,7 +378,15 @@ interface ExpressBookingModalProps {
   athlete: any;
   departmentsList: any[];
   staffList: any[];
-  onConfirm: (payload: { departmentId: number; staffId: number | null; date: string; time: string }) => Promise<void>;
+  onConfirm: (payload: {
+    departmentId: number;
+    staffId: number | null;
+    date: string;
+    time: string;
+    appointmentType: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
+  }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -368,33 +399,36 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
 }) => {
   const today = new Date().toISOString().slice(0, 10);
   const [departmentId, setDepartmentId] = useState<string>('');
+  const [appointmentType, setAppointmentType] = useState<'In-Person' | 'Online'>('In-Person');
+  const [meetingPlatform, setMeetingPlatform] = useState<string>('Google Meet');
+  const [meetingLink, setMeetingLink] = useState<string>('');
   const [unlockPrevious, setUnlockPrevious] = useState(false);
   const [selectedTime, setSelectedTime] = useState<string>('');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = departmentId ? generateAppointmentSlots(30, today, unlockPrevious) : [];
-  const filteredSpecialists = departmentId
-    ? staffList.filter(
-        (s) =>
-          Number(s.primary_department_id) === Number(departmentId) ||
-          (Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(Number(departmentId)))
-      )
-    : [];
-  const specialistsToDisplay = filteredSpecialists.length > 0 ? filteredSpecialists : (departmentId ? staffList : []);
+  const { closed, notice, save } = useBookingGuard(today);
 
-  const canSubmit = Boolean(departmentId && selectedTime && !isSubmitting);
+  const slots = departmentId && !closed ? generateAppointmentSlots(30, today, unlockPrevious) : [];
+  const specialistsToDisplay = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
+
+  const canSubmit = Boolean(departmentId && selectedTime && !closed && !isSubmitting);
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        departmentId: Number(departmentId),
-        staffId: selectedStaffId ? Number(selectedStaffId) : null,
-        date: today,
-        time: selectedTime,
-      });
+      await save(() =>
+        onConfirm({
+          departmentId: Number(departmentId),
+          staffId: selectedStaffId ? Number(selectedStaffId) : null,
+          date: today,
+          time: selectedTime,
+          appointmentType,
+          meetingPlatform: appointmentType === 'Online' ? meetingPlatform : undefined,
+          meetingLink: appointmentType === 'Online' ? (meetingLink.trim() || undefined) : undefined,
+        })
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -419,14 +453,58 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            <ClosedDayNotice message={notice} />
             <div className="flex gap-2 border-b border-slate-200">
               <button
                 type="button"
-                className="px-3 py-2 text-sm font-semibold border-b-2 border-blue-600 text-blue-700"
+                onClick={() => setAppointmentType('In-Person')}
+                className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition ${
+                  appointmentType === 'In-Person'
+                    ? 'border-blue-600 text-blue-700'
+                    : 'border-transparent text-slate-500 hover:text-blue-600'
+                }`}
               >
-                Book Appointment
+                🏢 In-Person Visit
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppointmentType('Online')}
+                className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition ${
+                  appointmentType === 'Online'
+                    ? 'border-violet-600 text-violet-700'
+                    : 'border-transparent text-slate-500 hover:text-violet-600'
+                }`}
+              >
+                📹 Online (Video Call)
               </button>
             </div>
+
+            {appointmentType === 'Online' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-violet-50/70 border border-violet-200">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Platform</label>
+                  <select
+                    value={meetingPlatform}
+                    onChange={(e) => setMeetingPlatform(e.target.value)}
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="Google Meet">Google Meet</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Microsoft Teams">Microsoft Teams</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Video Link</label>
+                  <input
+                    type="url"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="https://meet.google.com/..."
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -507,7 +585,7 @@ export const ExpressBookingModal: React.FC<ExpressBookingModalProps> = ({
                     <p className="text-center text-slate-400 text-[10px] py-3">Select department first</p>
                   ) : specialistsToDisplay.length === 0 ? (
                     <p className="text-slate-500 text-xs py-2">
-                      No available specialists for this department and time slot.
+                      No specialist is assigned to this department yet. IT can add one in User &amp; Access.
                     </p>
                   ) : (
                     specialistsToDisplay.map((sp) => (
@@ -587,18 +665,16 @@ export const AssignCounsellorModal: React.FC<AssignCounsellorModalProps> = ({
   const [selectedTime, setSelectedTime] = useState<string>(athlete.counselling_scheduled_time || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = staffId && date ? generateAppointmentSlots(35, date, unlockPrevious) : [];
-  const canAssign = Boolean(date && staffId && selectedTime && !isSubmitting);
+  const { closed, notice, save } = useBookingGuard(date);
+
+  const slots = staffId && date && !closed ? generateAppointmentSlots(35, date, unlockPrevious) : [];
+  const canAssign = Boolean(date && staffId && selectedTime && !closed && !isSubmitting);
 
   const handleAssign = async () => {
     if (!canAssign) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        staffId: Number(staffId),
-        date,
-        time: selectedTime,
-      });
+      await save(() => onConfirm({ staffId: Number(staffId), date, time: selectedTime }));
     } finally {
       setIsSubmitting(false);
     }
@@ -615,6 +691,7 @@ export const AssignCounsellorModal: React.FC<AssignCounsellorModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4 overflow-y-auto flex-1">
+            <ClosedDayNotice message={notice} />
             <div>
               <label className="block text-sm font-medium text-slate-500 mb-1">Counselling date</label>
               <input
@@ -726,6 +803,8 @@ interface BookAgainModalProps {
   staffList: any[];
   onConfirm: (payload: {
     appointmentType: 'In-Person' | 'Online';
+    meetingPlatform?: string;
+    meetingLink?: string;
     departmentId: number;
     staffId: number | null;
     date: string;
@@ -743,6 +822,8 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
 }) => {
   const today = new Date().toISOString().slice(0, 10);
   const [activeTab, setActiveTab] = useState<'regular' | 'video_call'>('regular');
+  const [meetingPlatform, setMeetingPlatform] = useState<string>('Google Meet');
+  const [meetingLink, setMeetingLink] = useState<string>('');
   const [departmentId, setDepartmentId] = useState<string>(
     athlete.allotted_department_id ? String(athlete.allotted_department_id) : ''
   );
@@ -754,29 +835,31 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
   const [time, setTime] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const slots = generateAppointmentSlots(30, date, unlockPrevious);
-  const assignedSpec = staffList.find((s) => Number(s.id) === Number(athlete.allotted_staff_id));
-  const deptSpecialists = departmentId
-    ? staffList.filter(
-        (s) =>
-          Number(s.primary_department_id) === Number(departmentId) ||
-          (Array.isArray(s.mapped_department_ids) && s.mapped_department_ids.includes(Number(departmentId)))
-      )
-    : staffList;
+  const { closed, notice, save } = useBookingGuard(date);
 
-  const canBook = Boolean(departmentId && date && time && !isSubmitting);
+  const slots = closed ? [] : generateAppointmentSlots(30, date, unlockPrevious);
+  const assignedSpec = staffList.find((s) => Number(s.id) === Number(athlete.allotted_staff_id));
+  const deptSpecialists = staffList.filter((s) => staffWorksInDepartment(s, departmentId));
+  // The previous specialist only carries over when they also work in the chosen department
+  const chosenStaffId = deptSpecialists.some((s) => String(s.id) === altStaffId) ? Number(altStaffId) : null;
+
+  const canBook = Boolean(departmentId && chosenStaffId && date && time && !closed && !isSubmitting);
 
   const handleBook = async () => {
     if (!canBook) return;
     setIsSubmitting(true);
     try {
-      await onConfirm({
-        appointmentType: activeTab === 'video_call' ? 'Online' : 'In-Person',
-        departmentId: Number(departmentId),
-        staffId: altStaffId ? Number(altStaffId) : (athlete.allotted_staff_id ? Number(athlete.allotted_staff_id) : null),
-        date,
-        time,
-      });
+      await save(() =>
+        onConfirm({
+          appointmentType: activeTab === 'video_call' ? 'Online' : 'In-Person',
+          meetingPlatform: activeTab === 'video_call' ? meetingPlatform : undefined,
+          meetingLink: activeTab === 'video_call' ? (meetingLink.trim() || undefined) : undefined,
+          departmentId: Number(departmentId),
+          staffId: chosenStaffId,
+          date,
+          time,
+        })
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -820,6 +903,34 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            <ClosedDayNotice message={notice} />
+            {activeTab === 'video_call' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-violet-50/70 border border-violet-200">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Video Platform</label>
+                  <select
+                    value={meetingPlatform}
+                    onChange={(e) => setMeetingPlatform(e.target.value)}
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="Google Meet">Google Meet</option>
+                    <option value="Zoom">Zoom</option>
+                    <option value="Microsoft Teams">Microsoft Teams</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-violet-700 mb-1">Meeting Link</label>
+                  <input
+                    type="url"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="https://meet.google.com/..."
+                    className="w-full bg-white border border-violet-200 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-medium text-slate-500 mb-1.5">Department</label>
               <select
@@ -845,17 +956,24 @@ export const BookAgainModal: React.FC<BookAgainModalProps> = ({
                 className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm outline-none text-xs"
               />
               <select
-                value={altStaffId}
+                value={chosenStaffId ?? ''}
                 onChange={(e) => setAltStaffId(e.target.value)}
                 className="mt-2 w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-[#0a192f] shadow-sm focus:border-blue-500 outline-none text-xs font-semibold"
               >
                 <option value="">— Choose / reassign specialist —</option>
-                {(deptSpecialists.length > 0 ? deptSpecialists : staffList).map((s) => (
+                {deptSpecialists.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.full_name} ({s.designation})
                   </option>
                 ))}
               </select>
+              {departmentId && !chosenStaffId && (
+                <p className="mt-1.5 text-xs text-amber-700">
+                  {deptSpecialists.length > 0
+                    ? 'Choose a specialist from this department to book.'
+                    : 'No specialist is assigned to this department yet. IT can add one in User & Access.'}
+                </p>
+              )}
             </div>
 
             <div>

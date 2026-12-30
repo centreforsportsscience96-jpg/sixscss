@@ -7,6 +7,7 @@ export type UserRole =
   | 'Accountant'
   | 'Intern Coordinator'
   | 'Interns'
+  | 'College Coordinator'
   | 'Coach'
   | 'Athlete'
   | 'IT Support';
@@ -41,9 +42,10 @@ export interface UserAccount {
   branch_name: string;
   is_active: boolean;
   is_locked: boolean;
-  ams_permission: boolean;
   centre_head_permission: boolean;
   last_login: string;
+  /** Portal logins (Athlete / Visitor / Intern) are linked to their registration. */
+  registration_id?: number | null;
 }
 
 export interface JoiningSubmission {
@@ -131,6 +133,10 @@ export interface SpecialistStaff {
   primary_department_id: number;
   department_name?: string;
   mapped_department_ids?: number[];
+  /** Login account (profiles.id) this specialist belongs to. */
+  account_id?: string;
+  /** False when the login has no `staff` row yet: its `id` is only a placeholder and must never be saved. */
+  has_staff_record?: boolean;
   branch_id?: number;
   branch_name?: string;
   is_active: boolean;
@@ -202,6 +208,7 @@ export interface GroupSession {
   title: string;
   department_name: string;
   coach_name: string;
+  lead_staff_id?: number | null;
   scheduled_date: string;
   scheduled_time: string;
   location: string;
@@ -498,6 +505,7 @@ export interface SessionExtensionRecord {
   extended_end: string;
   department_name?: string;
   extension_status: 'pending' | 'approved' | 'declined' | string;
+  extension_reason?: string;
   athlete_response_reason?: string;
   active_block: boolean;
   created_at?: string;
@@ -575,6 +583,8 @@ export interface PhysioReportPayload {
   specialist_id?: number;
   specialist_name?: string;
   department_id?: number;
+  /** The appointment this report was written for. */
+  session_allocation_id?: number | null;
   report_date: string;
   dob?: string;
   referred_by?: string;
@@ -807,6 +817,8 @@ export interface BiomechCaseRecord {
   status: 'Testing' | 'Analysis' | 'Interpretation' | 'Reporting' | 'Completed';
   summary_analysis?: string;
   recommendations?: string;
+  /** Trials, analysis and the three reports */
+  metrics?: { metrics?: BiomechSessionMetricRow[]; analysisFields?: Record<string, string>; report?: BiomechReportRecord };
   created_at: string;
 }
 
@@ -868,7 +880,8 @@ export interface PsychologyFullReportRecord {
   department_id?: number;
   appointment_id?: number | null;
   report_payload: Record<string, any>;
-  specialist_free_edit_used?: boolean;
+  /** false while it is a draft */
+  is_final?: boolean;
   created_at?: string;
 }
 
@@ -881,7 +894,8 @@ export interface NutritionFullReportRecord {
   appointment_id?: number | null;
   hei_score: number;
   report_payload: Record<string, any>;
-  specialist_free_edit_used?: boolean;
+  /** false while it is a draft */
+  is_final?: boolean;
   created_at?: string;
 }
 
@@ -903,20 +917,13 @@ export interface NutritionRecallTokenRecord {
   created_at: string;
 }
 
-export interface CrossDeptHistoryItem {
-  id: number;
-  kind: DepartmentKind;
-  departmentLabel: string;
-  title: string;
-  summary: string;
-  specialistName: string;
-  createdAt: string;
-}
-
 export interface ReportEditRequestRecord {
   id: number;
   context_type: 'physio_report' | 'snc_report' | 'biomech_case' | 'psychology_report' | 'nutrition_report';
   context_id: number;
+  /** The report's id in the app */
+  report_key?: string | null;
+  report_date?: string | null;
   requester_staff_id?: number | null;
   requester_name: string;
   department?: string;
@@ -924,7 +931,10 @@ export interface ReportEditRequestRecord {
   athlete_uid?: string;
   subject: string;
   description: string;
-  status: 'Pending' | 'Granted' | 'Rejected';
+  status: 'Pending' | 'Granted' | 'Used' | 'Rejected';
+  /** An approval allows one save until then */
+  expires_at?: string | null;
+  used_at?: string | null;
   reviewed_by?: string;
   reviewed_at?: string;
   decline_reason?: string;
@@ -1036,6 +1046,7 @@ export interface SystemAuditLog {
     | 'specialist_created'
     | 'specialist_profile_edited'
     | 'department_mapping_added'
+    | 'department_mapping_updated'
     | 'department_mapping_deactivated'
     | 'department_mapping_reactivated'
     | 'specialist_status_changed'
@@ -1064,7 +1075,7 @@ export interface SystemNotification {
   recipient_staff_id?: number | null;
   title: string;
   message: string;
-  notification_type: 'leave_approved' | 'reassignment_required' | 'appointment_reassigned' | 'report_unlocked';
+  notification_type: 'leave_approved' | 'reassignment_required' | 'appointment_reassigned' | 'report_unlocked' | 'appointment_request' | string;
   metadata?: Record<string, any>;
   is_read: boolean;
   created_at: string;

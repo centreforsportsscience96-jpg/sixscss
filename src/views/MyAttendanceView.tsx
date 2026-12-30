@@ -19,12 +19,17 @@ import {
   ExternalLink,
   ChevronRight
 } from 'lucide-react';
-import { DEMO_HOLIDAYS, getActiveStaffUsers } from '../lib/supabase';
+import { DEMO_HOLIDAYS } from '../lib/supabase';
+import { useOwnDepartment } from '../lib/useOwnDepartment';
+import { HandoverSelect } from '../components/HandoverSelect';
 import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiUpdateRecord } from '../lib/db';
 import { recordSpecialistAttendancePunch } from '../lib/attendanceService';
+import { countLeaveWorkingDays } from '../lib/leaveAccrual';
+import { MyLeaveRequests } from '../components/MyLeaveRequests';
 import {
   DEFAULT_LEAVE_POLICY,
   fetchOfficeLocationsFromDb,
+  loadAvailableLeave,
   loadOfficeLocations,
   OfficeLocationItem,
   OFFICE_LOCATIONS_STORAGE_KEY,
@@ -43,7 +48,7 @@ interface AttendanceLogEntry {
 
 export const MyAttendanceView: React.FC = () => {
   const { user, role, activeBranch, usersList } = useAuth();
-  const activeHandoverStaff = useMemo(() => getActiveStaffUsers(usersList), [usersList]);
+  const ownDepartment = useOwnDepartment();
 
   // Format today's date
   const todayDateObj = useMemo(() => new Date(), []);
@@ -229,6 +234,25 @@ export const MyAttendanceView: React.FC = () => {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showUnscheduledLeaveModal, setShowUnscheduledLeaveModal] = useState(false);
   const [showLeavePolicyModal, setShowLeavePolicyModal] = useState(false);
+  // Shown inside the leave forms: the toast sits behind them
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [leaveSaving, setLeaveSaving] = useState(false);
+  const [leaveListVersion, setLeaveListVersion] = useState(0);
+
+  // Current-leave-year balances (EL accrual, SL, RH, complimentary), computed from Supabase rows.
+  const [leaveBalances, setLeaveBalances] = useState<{ el: number; sl: number; rh: number; cmpl: number } | null>(null);
+  const refreshLeaveBalances = async () => {
+    const uid = String(user?.id || '').trim();
+    if (!uid) return null;
+    const next = await loadAvailableLeave(uid);
+    if (!next) return null;
+    setLeaveBalances(next);
+    return next;
+  };
+  useEffect(() => {
+    void refreshLeaveBalances();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   // Leave Form
   const [leaveForm, setLeaveForm] = useState({
@@ -734,23 +758,52 @@ export const MyAttendanceView: React.FC = () => {
   // Handler: Apply Leave submit
   const handleApplyLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (leaveSaving) return;
+    setLeaveError(null);
+    setLeaveSaving(true);
+    try {
+      await submitLeave();
+    } finally {
+      setLeaveSaving(false);
+    }
+  };
+
+  const submitLeave = async () => {
     const shortType = leaveForm.type.includes('(EL)')
       ? 'EL'
-      : leaveForm.type.includes('(SL)')
+      : leaveForm.type.includes('(SL)') || leaveForm.type.includes('(CL)')
         ? 'SL'
         : leaveForm.type.includes('(RH)')
           ? 'RH'
           : 'CMPL';
-    await apiInsertRecord('leave_requests', {
+    // Legacy save_leave_application.php: requested days must not exceed the type's balance.
+    const days = countLeaveWorkingDays(leaveForm.startDate, leaveForm.endDate);
+    if (days <= 0) {
+      setLeaveError('Selected date range contains no working days (Sundays are not counted as leave).');
+      return;
+    }
+    const latest = (await refreshLeaveBalances()) || leaveBalances;
+    if (!latest) {
+      setLeaveError('Could not load your leave balance. Please try again.');
+      return;
+    }
+    const available = latest[shortType.toLowerCase() as 'el' | 'sl' | 'rh' | 'cmpl'];
+    if (available < days) {
+      setLeaveError(`Insufficient ${shortType} balance. Available: ${available}, Requested: ${days}.`);
+      return;
+    }
+    const ins = await apiInsertRecord('leave_requests', {
       user_id: String(user?.id || currentStaffId),
-      staff_id: currentStaffId,
+      staff_id: currentStaffId > 0 ? currentStaffId : null,
       staff_name: user?.full_name || user?.name || 'Staff User',
       applicant_role: role || 'Specialist',
-      department: user?.department_name || 'Administration',
+      department: ownDepartment,
       leave_type: shortType,
+      // Sick and casual leave share one balance
+      leave_sub_type: leaveForm.type.includes('(CL)') ? 'CL' : shortType === 'SL' ? 'SL' : '',
       start_date: leaveForm.startDate,
       end_date: leaveForm.endDate,
-      no_of_days: 1,
+      no_of_days: days,
       handover_name: leaveForm.handover,
       substitute_staff: leaveForm.handover,
       reason: leaveForm.reason,
@@ -758,19 +811,33 @@ export const MyAttendanceView: React.FC = () => {
       application_mode: 'scheduled',
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
     });
-    setToastMessage(`Leave application (${leaveForm.type}) submitted to database.`);
+    if (!ins.success) {
+      setLeaveError(`Could not submit the leave application: ${ins.error || 'database error'}`);
+      return;
+    }
+    setToastMessage(`Leave application (${leaveForm.type}) submitted for approval.`);
     setShowLeaveModal(false);
+    setLeaveForm((prev) => ({ ...prev, reason: '', handover: '' }));
+    setLeaveListVersion((v) => v + 1);
+    void refreshLeaveBalances();
   };
 
   // Handler: Apply Unscheduled Leave submit
   const handleApplyUnscheduledSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiInsertRecord('leave_requests', {
+    if (leaveSaving) return;
+    setLeaveError(null);
+    if (countLeaveWorkingDays(unscheduledForm.date, unscheduledForm.date) <= 0) {
+      setLeaveError('Sundays are not counted as leave. Choose a working day.');
+      return;
+    }
+    setLeaveSaving(true);
+    const ins = await apiInsertRecord('leave_requests', {
       user_id: String(user?.id || currentStaffId),
-      staff_id: currentStaffId,
+      staff_id: currentStaffId > 0 ? currentStaffId : null,
       staff_name: user?.full_name || user?.name || 'Staff User',
       applicant_role: role || 'Specialist',
-      department: user?.department_name || 'Administration',
+      department: ownDepartment,
       leave_type: 'UPL',
       start_date: unscheduledForm.date,
       end_date: unscheduledForm.date,
@@ -782,8 +849,15 @@ export const MyAttendanceView: React.FC = () => {
       application_mode: 'unscheduled',
       branch_name: activeBranch?.name || 'Bengaluru - Main High Performance Centre',
     });
-    setToastMessage('Unscheduled emergency leave submitted to database.');
+    setLeaveSaving(false);
+    if (!ins.success) {
+      setLeaveError(`Could not submit the leave application: ${ins.error || 'database error'}`);
+      return;
+    }
+    setToastMessage('Unscheduled leave submitted for approval.');
     setShowUnscheduledLeaveModal(false);
+    setUnscheduledForm((prev) => ({ ...prev, reason: '', handover: '' }));
+    setLeaveListVersion((v) => v + 1);
   };
 
   // Badge label and style
@@ -869,14 +943,14 @@ export const MyAttendanceView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setShowLeaveModal(true)}
+            onClick={() => { setLeaveError(null); setShowLeaveModal(true); }}
             className="px-4 py-2 rounded-xl font-bold text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition"
           >
             Apply for Leave
           </button>
           <button
             type="button"
-            onClick={() => setShowUnscheduledLeaveModal(true)}
+            onClick={() => { setLeaveError(null); setShowUnscheduledLeaveModal(true); }}
             className="px-4 py-2 rounded-xl font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
           >
             Apply for Unscheduled Leave
@@ -886,13 +960,13 @@ export const MyAttendanceView: React.FC = () => {
         {/* Leave Quota Badges */}
         <div className="flex items-center gap-2 text-2xs font-extrabold text-slate-500 bg-white/80 border border-slate-200/80 px-3 py-1.5 rounded-xl shadow-2xs">
           <span className="text-slate-400">Balances:</span>
-          <span className="text-blue-700 font-mono">EL: 12.00</span>
+          <span className="text-blue-700 font-mono">EL: {leaveBalances ? leaveBalances.el.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-emerald-700 font-mono">SL: 8.00</span>
+          <span className="text-emerald-700 font-mono">SL: {leaveBalances ? leaveBalances.sl.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-purple-700 font-mono">RH: 2.00</span>
+          <span className="text-purple-700 font-mono">RH: {leaveBalances ? leaveBalances.rh.toFixed(2) : '—'}</span>
           <span>•</span>
-          <span className="text-slate-600 font-mono">CMPL: 0.00</span>
+          <span className="text-slate-600 font-mono">CMPL: {leaveBalances ? leaveBalances.cmpl.toFixed(2) : '—'}</span>
         </div>
       </div>
 
@@ -1341,6 +1415,12 @@ export const MyAttendanceView: React.FC = () => {
         </div>
       </div>
 
+      {/* 5. My leave requests */}
+      <MyLeaveRequests
+        userId={String(user?.id || '')}
+        refreshKey={leaveListVersion}
+      />
+
       {/* ------------------------------------------------------------- */}
       {/* MODAL: APPLY FOR LEAVE */}
       {/* ------------------------------------------------------------- */}
@@ -1366,6 +1446,12 @@ export const MyAttendanceView: React.FC = () => {
               </button>
             </div>
 
+            {leaveError && (
+              <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {leaveError}
+              </p>
+            )}
+
             <form onSubmit={handleApplyLeaveSubmit} className="space-y-4 mt-4">
               <div>
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
@@ -1376,10 +1462,11 @@ export const MyAttendanceView: React.FC = () => {
                   onChange={e => setLeaveForm({ ...leaveForm, type: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="Earned Leave (EL)">Earned Leave (EL) — 12 Days Annual Entitlement</option>
-                  <option value="Sick Leave (SL)">Sick Leave (SL) — 8 Days (Medical Cert required)</option>
-                  <option value="Restricted Holiday (RH)">Restricted Holiday (RH) — 2 Days</option>
-                  <option value="Compensatory Off (CMPL)">Compensatory Off (CMPL)</option>
+                  <option value="Earned Leave (EL)">Paid / Earned Leave (EL) — {leaveBalances ? leaveBalances.el : '…'} days available</option>
+                  <option value="Sick Leave (SL)">Sick Leave (SL) — {leaveBalances ? leaveBalances.sl : '…'} days available (Medical Cert required)</option>
+                  <option value="Casual Leave (CL)">Casual Leave (CL) — {leaveBalances ? leaveBalances.sl : '…'} days available (shared with Sick Leave)</option>
+                  <option value="Restricted Holiday (RH)">Restricted Holiday (RH) — {leaveBalances ? leaveBalances.rh : '…'} days available</option>
+                  <option value="Compensatory Off (CMPL)">Complimentary Leave (CMPL) — {leaveBalances ? leaveBalances.cmpl : '…'} days available</option>
                 </select>
               </div>
 
@@ -1403,6 +1490,7 @@ export const MyAttendanceView: React.FC = () => {
                   <input
                     type="date"
                     required
+                    min={leaveForm.startDate}
                     value={leaveForm.endDate}
                     onChange={e => setLeaveForm({ ...leaveForm, endDate: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1414,18 +1502,12 @@ export const MyAttendanceView: React.FC = () => {
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
                   Duty Handover Member *
                 </label>
-                <select
+                <HandoverSelect
+                  required
                   value={leaveForm.handover}
-                  onChange={e => setLeaveForm({ ...leaveForm, handover: e.target.value })}
+                  onChange={(handover) => setLeaveForm({ ...leaveForm, handover })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Select Staff Member --</option>
-                  {activeHandoverStaff.map(s => (
-                    <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.role})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>
@@ -1452,9 +1534,10 @@ export const MyAttendanceView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                  disabled={leaveSaving}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition disabled:opacity-50"
                 >
-                  Submit Application
+                  {leaveSaving ? 'Submitting…' : 'Submit Application'}
                 </button>
               </div>
             </form>
@@ -1487,6 +1570,12 @@ export const MyAttendanceView: React.FC = () => {
               </button>
             </div>
 
+            {leaveError && (
+              <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {leaveError}
+              </p>
+            )}
+
             <form onSubmit={handleApplyUnscheduledSubmit} className="space-y-4 mt-4">
               <div>
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
@@ -1505,18 +1594,12 @@ export const MyAttendanceView: React.FC = () => {
                 <label className="block text-3xs font-extrabold uppercase text-slate-400 mb-1">
                   Duty Handover Member *
                 </label>
-                <select
+                <HandoverSelect
+                  required
                   value={unscheduledForm.handover}
-                  onChange={e => setUnscheduledForm({ ...unscheduledForm, handover: e.target.value })}
+                  onChange={(handover) => setUnscheduledForm({ ...unscheduledForm, handover })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">-- Select Staff Member --</option>
-                  {activeHandoverStaff.map(s => (
-                    <option key={s.id} value={s.full_name}>
-                      {s.full_name} ({s.role})
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
               <div>
@@ -1546,9 +1629,10 @@ export const MyAttendanceView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+                  disabled={leaveSaving}
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition disabled:opacity-50"
                 >
-                  Submit Emergency Leave
+                  {leaveSaving ? 'Submitting…' : 'Submit Emergency Leave'}
                 </button>
               </div>
             </form>

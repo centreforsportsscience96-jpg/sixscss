@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -26,6 +26,17 @@ import {
   loadAttendanceRules,
   loadDeclaredHolidays,
   loadLeavePolicy,
+  loadLeavePolicyFromDb,
+  loadElCycles,
+  saveElCycles,
+  loadUserLeaveBalances,
+  EL_ELIGIBLE_ROLES,
+  ElCycleEntry,
+  loadCmplBalances,
+  saveCmplBalances,
+  buildCmplAllocation,
+  CMPL_ELIGIBLE_ROLES,
+  CmplBalanceEntry,
   loadNationalHolidays,
   loadOfficeLocations,
   NationalHolidaysConfig,
@@ -39,7 +50,16 @@ import {
   saveOfficeLocations,
 } from '../lib/attendanceRegistryService';
 import { InternAttendanceHub, StaffAttendanceHub } from '../components/AttendanceSubViews';
+import { BookingDaysPanel } from '../components/BookingDaysPanel';
+import {
+  formatLeaveCycleRange,
+  LeaveBalances,
+  parseDateInput,
+  todayYmd as accrualTodayYmd,
+  userLeaveYearBounds,
+} from '../lib/leaveAccrual';
 import { DEMO_HOLIDAYS } from '../lib/supabase';
+import { HolidayChangeModal } from '../components/HolidayChangeModal';
 
 export interface AttendanceViewProps {
   initialTab?: 'staff' | 'interns' | 'holidays';
@@ -56,6 +76,7 @@ type ITAttendanceTab =
 export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'staff' }) => {
   const { role, usersList } = useAuth();
   const isITSupport = role === 'IT Support';
+  const canDeclareHolidays = isITSupport || role === 'Admin' || role === 'Super Admin';
   const isITConsole = role === 'IT Support' || role === 'Super Admin';
 
   const [subView, setSubView] = useState<'main' | 'staff_hub' | 'intern_hub'>('main');
@@ -89,21 +110,30 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     { holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' },
   ]);
 
+  const [holidayVersion, setHolidayVersion] = useState(0);
+  const [savingHolidays, setSavingHolidays] = useState(false);
+  /** Waiting for a yes: delete this holiday, or move it when `updated` is given */
+  const [holidayToConfirm, setHolidayToConfirm] = useState<{ holiday: DeclaredHoliday; updated?: DeclaredHoliday } | null>(null);
+
+  /** The database list is the real one; returns null when it could not be read. */
+  const reloadHolidays = useCallback(async (): Promise<DeclaredHoliday[] | null> => {
+    const res = await apiGetTableResult<any>('staff_holidays', { orderBy: 'holiday_date', ascending: true });
+    if (!res.success) return null;
+    const rows = res.data
+      .map((r: any) => ({
+        holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
+        holiday_name: String(r.holiday_name || r.name || ''),
+      }))
+      .filter((r) => Boolean(r.holiday_date));
+    setDeclaredHolidays(rows);
+    saveDeclaredHolidays(rows);
+    setHolidayVersion((v) => v + 1);
+    return rows;
+  }, []);
+
   useEffect(() => {
     let active = true;
-    apiGetTableResult<any>('staff_holidays', { orderBy: 'holiday_date', ascending: true })
-      .then((res) => {
-        if (!active || !res.success) return;
-        const normalized = res.data
-          .map((r: any) => ({
-            holiday_date: String(r.holiday_date || r.date || '').slice(0, 10),
-            holiday_name: String(r.holiday_name || r.name || ''),
-          }))
-          .filter((r) => Boolean(r.holiday_date));
-        setDeclaredHolidays(normalized);
-        saveDeclaredHolidays(normalized);
-      })
-      .catch(() => { });
+    void reloadHolidays();
 
     fetchOfficeLocationsFromDb()
       .then((dbLocs) => {
@@ -173,6 +203,236 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   const [leavePolicy, setLeavePolicy] = useState<LeavePolicySettings>(() => loadLeavePolicy());
   const [resetElUserId, setResetElUserId] = useState('');
 
+  // Complimentary leave allocations (Supabase app_settings attendance_cmpl_balances; IT Support / Super Admin write)
+  const canAllocateCmpl = role === 'IT Support' || role === 'Super Admin';
+  const [cmplBalances, setCmplBalances] = useState<Record<string, CmplBalanceEntry>>({});
+  const [cmplDrafts, setCmplDrafts] = useState<Record<string, string>>({});
+  const [cmplSaving, setCmplSaving] = useState(false);
+  const cmplStaff = useMemo(
+    () =>
+      (usersList || [])
+        .filter((u) => u.is_active !== false && CMPL_ELIGIBLE_ROLES.includes(u.role))
+        .sort(
+          (a, b) =>
+            CMPL_ELIGIBLE_ROLES.indexOf(a.role) - CMPL_ELIGIBLE_ROLES.indexOf(b.role) ||
+            String(a.full_name || '').localeCompare(String(b.full_name || ''))
+        ),
+    [usersList]
+  );
+  const applyCmplBalances = (map: Record<string, CmplBalanceEntry>) => {
+    setCmplBalances(map);
+    const drafts: Record<string, string> = {};
+    Object.entries(map).forEach(([uid, entry]) => {
+      drafts[uid] = entry && entry.balance > 0 ? String(entry.balance) : '0';
+    });
+    setCmplDrafts(drafts);
+  };
+  useEffect(() => {
+    let active = true;
+    loadCmplBalances()
+      .then((map) => { if (active) applyCmplBalances(map); })
+      .catch(() => { });
+    return () => { active = false; };
+  }, []);
+  // ---- Earned-leave accrual (legacy it_attendance.php EL tools + it_leave_management.php probation cycles) ----
+  const canManageEl = role === 'IT Support' || role === 'Super Admin';
+  const [elCycles, setElCycles] = useState<Record<string, ElCycleEntry>>({});
+  const [elBalances, setElBalances] = useState<Record<string, LeaveBalances>>({});
+  const [elLoading, setElLoading] = useState(false);
+  const [elBusy, setElBusy] = useState(false);
+  const [cycleDrafts, setCycleDrafts] = useState<Record<string, string>>({});
+  const elStaff = useMemo(
+    () =>
+      (usersList || [])
+        .filter((u) => u.is_active !== false && EL_ELIGIBLE_ROLES.includes(u.role))
+        .sort(
+          (a, b) =>
+            EL_ELIGIBLE_ROLES.indexOf(a.role) - EL_ELIGIBLE_ROLES.indexOf(b.role) ||
+            String(a.full_name || '').localeCompare(String(b.full_name || ''))
+        ),
+    [usersList]
+  );
+  const refreshElBalances = async (cyclesOverride?: Record<string, ElCycleEntry>) => {
+    setElLoading(true);
+    try {
+      const [policy, cycles] = await Promise.all([
+        loadLeavePolicyFromDb(),
+        cyclesOverride ? Promise.resolve(cyclesOverride) : loadElCycles(),
+      ]);
+      setElCycles(cycles);
+      const drafts: Record<string, string> = {};
+      Object.entries(cycles).forEach(([uid, entry]) => {
+        if (entry?.start_date) drafts[uid] = entry.start_date;
+      });
+      setCycleDrafts(drafts);
+      const results = await Promise.all(
+        elStaff.map(async (u) => [String(u.id), await loadUserLeaveBalances(String(u.id), { policy, cycles })] as const)
+      );
+      const next: Record<string, LeaveBalances> = {};
+      results.forEach(([uid, bal]) => {
+        if (bal) next[uid] = bal;
+      });
+      setElBalances(next);
+    } finally {
+      setElLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (elStaff.length > 0) void refreshElBalances();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elStaff.length]);
+
+  /** Legacy bulk_fix_it_support_el: correct rows saved with role 'Admin' for these roles, then re-sync EL. */
+  const handleFixSyncEl = async () => {
+    if (!canManageEl) return;
+    setElBusy(true);
+    try {
+      const fixRoles = ['IT Support', 'Frontdesk', 'Front Desk', 'Super Admin'];
+      const bulkUsers = (usersList || []).filter((u) => u.is_active !== false && fixRoles.includes(u.role));
+      let fixedTotal = 0;
+      let failed = 0;
+      for (const u of bulkUsers) {
+        const res = await apiGetTableResult<any>('staff_attendance', { eq: { user_id: String(u.id), role: 'Admin' } });
+        if (!res.success) {
+          failed++;
+          continue;
+        }
+        for (const row of res.data) {
+          const upd = await apiUpdateRecord('staff_attendance', Number(row.id), {
+            role: u.role,
+            updated_at: new Date().toISOString(),
+          });
+          if (upd.success) fixedTotal++;
+          else failed++;
+        }
+      }
+      await refreshElBalances();
+      setBannerMsg({
+        type: failed > 0 ? 'error' : 'success',
+        text:
+          `EL accrual fixed and synced for ${bulkUsers.length} IT Support/Frontdesk/Super Admin user(s). ` +
+          `Corrected ${fixedTotal} attendance record(s) with wrong role.` +
+          (failed > 0 ? ` ${failed} record(s) could not be updated.` : ' All balances are now up to date.'),
+      });
+    } finally {
+      setElBusy(false);
+    }
+  };
+
+  /** Legacy leave_policy_reset_user_el_accrual: personal cycle from today, no carry-forward. */
+  const handleResetElAccrual = async () => {
+    if (!canManageEl) return;
+    if (!resetElUserId) {
+      setBannerMsg({ type: 'error', text: 'Select a user to reset earned leave accrual.' });
+      return;
+    }
+    const target = elStaff.find((u) => String(u.id) === resetElUserId);
+    if (!target) {
+      setBannerMsg({ type: 'error', text: 'Invalid user for EL accrual reset.' });
+      return;
+    }
+    setElBusy(true);
+    try {
+      const latest = await loadElCycles();
+      const today = accrualTodayYmd();
+      const next = { ...latest, [resetElUserId]: { start_date: today, set_at: new Date().toISOString(), reason: 'reset' as const } };
+      const res = await saveElCycles(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not reset earned leave accrual.' });
+        return;
+      }
+      await refreshElBalances(next);
+      const policy = await loadLeavePolicyFromDb();
+      const range = formatLeaveCycleRange(userLeaveYearBounds(today, policy, today));
+      setBannerMsg({
+        type: 'success',
+        text:
+          'Earned leave accrual was reset for the selected user. Their EL balance now follows attendance from today ' +
+          `within their leave year (${range}), with no carry-forward from the previous leave year.`,
+      });
+      setResetElUserId('');
+    } finally {
+      setElBusy(false);
+    }
+  };
+
+  /** Legacy ajax_it_save_probation_cycle.php: set or clear personal cycle start dates. */
+  const handleSaveElCycles = async () => {
+    if (!canManageEl) return;
+    setElBusy(true);
+    try {
+      const latest = await loadElCycles();
+      const next: Record<string, ElCycleEntry> = { ...latest };
+      const errors: string[] = [];
+      let updated = 0;
+      elStaff.forEach((u) => {
+        const uid = String(u.id);
+        const draft = String(cycleDrafts[uid] ?? '').trim();
+        const current = latest[uid]?.start_date || '';
+        if (draft === current) return;
+        if (draft === '') {
+          delete next[uid];
+          updated++;
+          return;
+        }
+        const parsed = parseDateInput(draft);
+        if (!parsed) {
+          errors.push(`Invalid date for ${u.full_name || u.username}.`);
+          return;
+        }
+        next[uid] = { start_date: parsed, set_at: new Date().toISOString(), reason: 'probation' };
+        updated++;
+      });
+      if (updated === 0) {
+        setBannerMsg({ type: errors.length ? 'error' : 'success', text: errors.join(' ') || 'Nothing updated.' });
+        return;
+      }
+      const res = await saveElCycles(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not save personal cycles.' });
+        return;
+      }
+      await refreshElBalances(next);
+      setBannerMsg({
+        type: errors.length ? 'error' : 'success',
+        text: `Updated personal cycle for ${updated} staff member(s). EL balances recalculated.${errors.length ? ' ' + errors.join(' ') : ''}`,
+      });
+    } finally {
+      setElBusy(false);
+    }
+  };
+
+  const handleSaveCmplBalances = async () => {
+    if (!canAllocateCmpl) return;
+    setCmplSaving(true);
+    try {
+      // Re-read first so allocations saved elsewhere since this page loaded are kept.
+      const latest = await loadCmplBalances();
+      const now = new Date();
+      const next: Record<string, CmplBalanceEntry> = { ...latest };
+      let changed = 0;
+      cmplStaff.forEach((u) => {
+        const uid = String(u.id);
+        const raw = cmplDrafts[uid];
+        if (raw === undefined || raw === '') return;
+        next[uid] = buildCmplAllocation(Number(raw), now);
+        changed++;
+      });
+      const res = await saveCmplBalances(next);
+      if (!res.success) {
+        setBannerMsg({ type: 'error', text: res.error || 'Could not save complimentary leave.' });
+        return;
+      }
+      applyCmplBalances(next);
+      setBannerMsg({
+        type: 'success',
+        text: changed > 0 ? `Updated complimentary leave for ${changed} staff member(s).` : 'Nothing updated.',
+      });
+    } finally {
+      setCmplSaving(false);
+    }
+  };
+
   // Attendance Rules
   const [rules, setRules] = useState<AttendanceRuleItem[]>(() => loadAttendanceRules());
   const [showAddRule, setShowAddRule] = useState(false);
@@ -198,15 +458,6 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
     [usersList]
   );
 
-  const staffUsersForEl = useMemo(
-    () =>
-      usersList.filter((u) => {
-        const r = (u.role || '').toLowerCase();
-        return !r.includes('intern') && !r.includes('athlete');
-      }),
-    [usersList]
-  );
-
   // Non-IT/Super Admin roles (e.g., Front Desk Staff Presence Hub, Director, Centre Head) render the Staff Attendance Hub directly
   if (!isITConsole) {
     return <StaffAttendanceHub isITSupport={false} />;
@@ -223,7 +474,31 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   }
 
   // ---- Declared Holidays Handlers ----
-  const handleSaveModalHolidays = (e: React.FormEvent) => {
+  /** Adds the dates that are not declared yet. Returns an error message, or null when all were saved. */
+  const declareHolidays = async (rows: DeclaredHoliday[], holidayType: string): Promise<string | null> => {
+    const existing = await reloadHolidays();
+    if (!existing) return 'The holiday list could not be read. Please try again.';
+    const seen = new Set(existing.map((h) => h.holiday_date));
+    const failed: string[] = [];
+    let why = '';
+    for (const h of rows) {
+      if (seen.has(h.holiday_date)) continue;
+      seen.add(h.holiday_date);
+      const res = await apiInsertRecord('staff_holidays', {
+        holiday_date: h.holiday_date,
+        holiday_name: h.holiday_name || 'Declared Holiday',
+        holiday_type: holidayType,
+      });
+      if (!res.success) {
+        failed.push(h.holiday_date);
+        why = res.error || '';
+      }
+    }
+    await reloadHolidays();
+    return failed.length > 0 ? `Not saved: ${failed.join(', ')}. ${why}`.trim() : null;
+  };
+
+  const handleSaveModalHolidays = async (e: React.FormEvent) => {
     e.preventDefault();
     const valid = holidayDraftRows
       .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.holiday_date))
@@ -237,79 +512,63 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       return;
     }
 
-    const mergedMap = new Map<string, DeclaredHoliday>();
-    declaredHolidays.forEach((h) => mergedMap.set(h.holiday_date, h));
-    for (const h of valid) {
-      mergedMap.set(h.holiday_date, h);
-      void apiInsertRecord(
-        'staff_holidays',
-        {
-          holiday_date: h.holiday_date,
-          holiday_name: h.holiday_name || 'Declared Holiday',
-          holiday_type: 'Centre Mandatory',
-          is_active: true,
-        },
-        { onConflict: 'holiday_date' }
-      );
-    }
-
-    const next = Array.from(mergedMap.values()).sort((a, b) =>
-      a.holiday_date.localeCompare(b.holiday_date)
-    );
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
+    setSavingHolidays(true);
+    const error = await declareHolidays(valid, 'Centre Mandatory');
+    setSavingHolidays(false);
     setShowHolidayModal(false);
+    if (error) {
+      setBannerMsg({ type: 'error', text: error });
+      return;
+    }
     setHolidayDraftRows([{ holiday_date: new Date().toISOString().slice(0, 10), holiday_name: '' }]);
-    setBannerMsg({ type: 'success', text: 'Holidays declared successfully.' });
+    setBannerMsg({
+      type: 'success',
+      text: 'Holidays declared. No one can book on these dates. Check "Appointments on closed days" below for bookings already made.',
+    });
   };
 
-  const handleUpdateDeclaredHoliday = (idx: number, updated: DeclaredHoliday) => {
-    const prevRow = declaredHolidays[idx];
-    const next = declaredHolidays.map((h, i) => (i === idx ? updated : h));
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
-    void (async () => {
-      const dbRes = await apiGetTableResult<any>('staff_holidays', {
-        eq: { holiday_date: prevRow?.holiday_date || updated.holiday_date },
-      });
-      const existingId = dbRes.success ? dbRes.data[0]?.id : null;
-      if (existingId) {
-        await apiUpdateRecord('staff_holidays', existingId, {
+  /** IT Support only: finds the saved row and changes or removes it. Returns an error message, or null when saved. */
+  const changeHoliday = async (
+    dateStr: string,
+    change: (id: number) => Promise<{ success: boolean; error?: string; message?: string }>,
+    success: string
+  ): Promise<string | null> => {
+    const found = await apiGetTableResult<any>('staff_holidays', { eq: { holiday_date: dateStr } });
+    const id = found.success ? found.data[0]?.id : null;
+    const res = id ? await change(id) : { success: false, error: 'This holiday was not found. The list has been refreshed.' };
+    await reloadHolidays();
+    const error = res.success ? null : res.error || 'The holiday was not changed. Please try again.';
+    setBannerMsg(error ? { type: 'error', text: error } : { type: 'success', text: success });
+    return error;
+  };
+
+  const saveDeclaredHoliday = (holiday: DeclaredHoliday, updated: DeclaredHoliday) =>
+    changeHoliday(
+      holiday.holiday_date,
+      (id) =>
+        apiUpdateRecord('staff_holidays', id, {
           holiday_date: updated.holiday_date,
           holiday_name: updated.holiday_name || 'Declared Holiday',
-        });
-      } else {
-        await apiInsertRecord(
-          'staff_holidays',
-          {
-            holiday_date: updated.holiday_date,
-            holiday_name: updated.holiday_name || 'Declared Holiday',
-            holiday_type: 'Centre Mandatory',
-            is_active: true,
-          },
-          { onConflict: 'holiday_date' }
-        );
-      }
-    })();
-    setBannerMsg({ type: 'success', text: 'Declared holiday updated successfully.' });
+        }),
+      'Declared holiday updated successfully.'
+    );
+
+  const handleUpdateDeclaredHoliday = (holiday: DeclaredHoliday, updated: DeclaredHoliday) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(updated.holiday_date)) {
+      setBannerMsg({ type: 'error', text: 'Please choose a valid date.' });
+      return;
+    }
+    // A new name changes nothing for bookings; a new date does
+    if (updated.holiday_date === holiday.holiday_date) void saveDeclaredHoliday(holiday, updated);
+    else setHolidayToConfirm({ holiday, updated });
   };
 
-  const handleDeleteDeclaredHoliday = (dateStr: string) => {
-    const next = declaredHolidays.filter((h) => h.holiday_date !== dateStr);
-    setDeclaredHolidays(next);
-    saveDeclaredHolidays(next);
-    void (async () => {
-      const dbRes = await apiGetTableResult<any>('staff_holidays', {
-        eq: { holiday_date: dateStr },
-      });
-      if (dbRes.success) {
-        for (const row of dbRes.data) {
-          if (row.id) await apiDeleteRecord('staff_holidays', row.id);
-        }
-      }
-    })();
-    setBannerMsg({ type: 'success', text: 'Declared holiday removed successfully.' });
-  };
+  const handleDeleteDeclaredHoliday = (holiday: DeclaredHoliday) =>
+    changeHoliday(
+      holiday.holiday_date,
+      (id) => apiDeleteRecord('staff_holidays', id),
+      `${holiday.holiday_name || 'Declared holiday'} was deleted. To bring it back, use "Declare holidays".`
+    );
 
   // ---- Access Deadlines Handlers ----
   const handleToggleAfternoonUser = (uid: string) => {
@@ -477,16 +736,34 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
   };
 
   // ---- National Holidays & Leave Policy ----
-  const handleSaveNationalHolidays = (e: React.FormEvent) => {
+  const handleSaveNationalHolidays = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveNationalHolidays(nationalHolidays);
-    setBannerMsg({ type: 'success', text: 'National holidays updated successfully.' });
+    // Also declared, so that booking follows these dates
+    const error = await declareHolidays(
+      [
+        { holiday_date: nationalHolidays.republic_day, holiday_name: 'Republic Day' },
+        { holiday_date: nationalHolidays.independence_day, holiday_name: 'Independence Day' },
+        { holiday_date: nationalHolidays.gandhi_jayanti, holiday_name: 'Gandhi Jayanti' },
+      ].filter((h) => Boolean(h.holiday_date)),
+      'National'
+    );
+    const saved = error ? { success: false, error } : await saveNationalHolidays(nationalHolidays);
+    setBannerMsg(
+      saved.success
+        ? { type: 'success', text: 'National holidays saved. No one can book on these dates.' }
+        : { type: 'error', text: saved.error || 'National holidays were not saved. Please try again.' }
+    );
   };
 
-  const handleSaveLeavePolicy = (e: React.FormEvent) => {
+  const handleSaveLeavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveLeavePolicy(leavePolicy);
-    setBannerMsg({ type: 'success', text: 'Leave policy updated successfully.' });
+    const res = await saveLeavePolicy(leavePolicy);
+    if (!res.success) {
+      setBannerMsg({ type: 'error', text: res.error || 'Could not save leave policy.' });
+      return;
+    }
+    setBannerMsg({ type: 'success', text: 'Leave policy updated successfully. EL balances recalculated.' });
+    void refreshElBalances();
   };
 
   // ---- Attendance Rules ----
@@ -635,15 +912,18 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
           </div>
 
           <div className="flex flex-wrap gap-4 items-center">
-            <button
-              type="button"
-              onClick={() => setShowHolidayModal(true)}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
-            >
-              Declare holidays
-            </button>
+            {canDeclareHolidays && (
+              <button
+                type="button"
+                onClick={() => setShowHolidayModal(true)}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+              >
+                Declare holidays
+              </button>
+            )}
             <p className="text-slate-400 text-sm">
-              Holiday dates will override Absent in Staff Attendance and Super Admin export.
+              No one can book on a holiday. In Staff Attendance and its reports, the day shows as a holiday instead of Absent.
+              {!isITSupport && ' Only IT Support can change or remove one.'}
             </p>
           </div>
 
@@ -666,13 +946,16 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                   <DeclaredHolidayRow
                     key={`${h.holiday_date}-${idx}`}
                     holiday={h}
-                    onUpdate={(updated) => handleUpdateDeclaredHoliday(idx, updated)}
-                    onDelete={() => handleDeleteDeclaredHoliday(h.holiday_date)}
+                    canEdit={isITSupport}
+                    onUpdate={(updated) => handleUpdateDeclaredHoliday(h, updated)}
+                    onDelete={() => setHolidayToConfirm({ holiday: h })}
                   />
                 ))}
               </div>
             )}
           </div>
+
+          <BookingDaysPanel canOpen={isITSupport} refreshKey={holidayVersion} />
         </div>
       )}
 
@@ -1126,7 +1409,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             <div>
               <h3 className="text-lg font-black text-slate-800">Mandatory national holidays</h3>
               <p className="text-slate-500 text-sm">
-                Edit these dates in IT Support. They apply to all employees and recur every year.
+                26 January, 15 August, 2 October and 25 December are closed every year. Dates saved here are closed for bookings too.
               </p>
             </div>
             <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold uppercase tracking-widest">
@@ -1183,7 +1466,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                disabled={!canDeclareHolidays}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Save national holidays
               </button>
@@ -1312,6 +1596,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                 </div>
                 <div>
                   <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Leave year starts (month)
+                  </label>
+                  <select
+                    value={leavePolicy.leave_cycle_start_month ?? 4}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({ ...prev, leave_cycle_start_month: Number(e.target.value) }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  >
+                    {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(
+                      (name, i) => (
+                        <option key={name} value={i + 1}>
+                          {name}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
+                    Leave year starts (day)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={leavePolicy.leave_cycle_start_day ?? 1}
+                    onChange={(e) =>
+                      setLeavePolicy((prev) => ({
+                        ...prev,
+                        leave_cycle_start_day: Math.max(1, Math.min(31, Number(e.target.value) || 1)),
+                      }))
+                    }
+                    className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 text-sm font-semibold mb-1">
                     Max carry forward days
                   </label>
                   <input
@@ -1415,34 +1737,34 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
               </div>
             </div>
 
-            {/* EL Maintenance Tools */}
+            {/* EL Maintenance Tools (legacy it_attendance.php + it_leave_management.php probation tab) */}
             <div className="lg:col-span-2 border-t border-slate-100 pt-6 space-y-5">
               <div className="p-4 rounded-xl border border-amber-200 bg-amber-50">
                 <h4 className="text-sm font-black text-slate-800 mb-1">
                   Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin staff
                 </h4>
                 <p className="text-slate-500 text-sm mb-3">
-                  Resynchronize Earned Leave accrual balances for IT Support, Frontdesk, and Super
-                  Admin staff records.
+                  Corrects attendance records saved with role &quot;Admin&quot; for IT Support, Frontdesk and Super
+                  Admin users, then recalculates their Earned Leave from attendance.
                 </p>
                 <button
                   type="button"
-                  onClick={() =>
-                    setBannerMsg({
-                      type: 'success',
-                      text: `EL accrual resynchronized for ${staffUsersForEl.length} staff accounts.`,
-                    })
-                  }
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                  disabled={!canManageEl || elBusy}
+                  onClick={handleFixSyncEl}
+                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
                 >
                   Fix &amp; Sync EL for IT Support, Frontdesk &amp; Super Admin
                 </button>
               </div>
 
               <div>
-                <h4 className="text-sm font-black text-slate-800 mb-2">
+                <h4 className="text-sm font-black text-slate-800 mb-1">
                   Reset earned leave (EL) for a user
                 </h4>
+                <p className="text-slate-500 text-xs mb-2">
+                  Stops counting earlier attendance toward EL in the current leave year, drops carry-forward from
+                  the previous year, and accrues from today onward.
+                </p>
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="min-w-[240px] flex-1">
                     <label className="block text-slate-600 text-xs font-semibold mb-1">User</label>
@@ -1452,7 +1774,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm"
                     >
                       <option value="">Select user...</option>
-                      {staffUsersForEl.map((u) => (
+                      {elStaff.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.full_name} — {u.role}
                         </option>
@@ -1461,25 +1783,196 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!resetElUserId) {
-                        setBannerMsg({
-                          type: 'error',
-                          text: 'Select a user to reset earned leave accrual.',
-                        });
-                        return;
-                      }
-                      setBannerMsg({
-                        type: 'success',
-                        text: 'Earned leave accrual reset for selected user.',
-                      });
-                    }}
-                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                    disabled={!canManageEl || elBusy}
+                    onClick={handleResetElAccrual}
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
                   >
                     Reset EL accrual
                   </button>
                 </div>
               </div>
+
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-800">Earned leave by staff &amp; personal cycles</h4>
+                    <p className="text-slate-500 text-xs mt-1 max-w-3xl">
+                      EL = 1 day per {leavePolicy.working_days_per_leave_day} days attended in the leave year (max{' '}
+                      {leavePolicy.annual_entitlement_days}), plus carry-forward (max {leavePolicy.max_carryforward_days}),
+                      minus pending/approved EL. A personal cycle start (probation) gives that person their own yearly
+                      cycle from that date with no carry-forward; clear the date to return them to the global leave year.
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={elLoading}
+                      onClick={() => void refreshElBalances()}
+                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 text-slate-700 rounded-lg text-sm font-semibold"
+                    >
+                      {elLoading ? 'Loading…' : 'Refresh'}
+                    </button>
+                    {canManageEl && (
+                      <button
+                        type="button"
+                        disabled={elBusy}
+                        onClick={handleSaveElCycles}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold shadow-sm"
+                      >
+                        Save personal cycles
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-slate-200">
+                        <th className="px-4 py-3">Staff</th>
+                        <th className="px-4 py-3">Personal cycle start</th>
+                        <th className="px-4 py-3">Leave year</th>
+                        <th className="px-4 py-3 text-right">Days worked</th>
+                        <th className="px-4 py-3 text-right">Earned</th>
+                        <th className="px-4 py-3 text-right">Carried</th>
+                        <th className="px-4 py-3 text-right">Used</th>
+                        <th className="px-4 py-3 text-right">EL balance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {elStaff.length === 0 && (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                            No staff accounts.
+                          </td>
+                        </tr>
+                      )}
+                      {elStaff.map((u) => {
+                        const uid = String(u.id);
+                        const bal = elBalances[uid];
+                        return (
+                          <tr key={uid}>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-slate-800">{u.full_name || u.username}</div>
+                              <div className="text-xs text-slate-500">{u.role}</div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="date"
+                                  disabled={!canManageEl}
+                                  value={cycleDrafts[uid] ?? ''}
+                                  onChange={(e) => setCycleDrafts((prev) => ({ ...prev, [uid]: e.target.value }))}
+                                  className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-sm disabled:bg-slate-50"
+                                />
+                                {canManageEl && cycleDrafts[uid] && (
+                                  <button
+                                    type="button"
+                                    title="Clear personal cycle"
+                                    onClick={() => setCycleDrafts((prev) => ({ ...prev, [uid]: '' }))}
+                                    className="text-xs font-bold text-rose-600 hover:underline"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                              {elCycles[uid]?.reason === 'reset' && (
+                                <div className="text-[0.65rem] text-amber-700 mt-1">EL reset</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                              {bal ? formatLeaveCycleRange(bal.bounds) : '—'}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.working_days : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.earned : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.carry_forward : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono">{bal ? bal.el.used : '—'}</td>
+                            <td className="px-4 py-3 text-right font-mono font-bold text-slate-800">
+                              {bal ? bal.el.balance.toFixed(1) : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Complimentary leave (legacy it_leave_management.php "Complimentary Leave" tab) */}
+          <div className="p-6 border-t border-slate-100">
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+              <div>
+                <h4 className="text-sm font-black text-slate-800">Complimentary leave</h4>
+                <p className="text-slate-500 text-xs mt-1 max-w-2xl">
+                  Enter days per person and save. Each save sets a new 1-month expiry; unused balance is cleared
+                  after expiry. Balance is deducted when staff apply and restored if the request is rejected.
+                </p>
+              </div>
+              {canAllocateCmpl && (
+                <button
+                  type="button"
+                  disabled={cmplSaving}
+                  onClick={handleSaveCmplBalances}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition shadow-sm"
+                >
+                  {cmplSaving ? 'Saving…' : 'Save complimentary leave'}
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto border border-slate-100 rounded-xl">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs font-black uppercase tracking-wider text-slate-500 bg-slate-50 border-b border-slate-200">
+                    <th className="px-4 py-3">Staff</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3 w-40">Complimentary days</th>
+                    <th className="px-4 py-3">Expires</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {cmplStaff.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-slate-400">
+                        No IT Support, Specialist, Centre Head or Department Head accounts.
+                      </td>
+                    </tr>
+                  )}
+                  {cmplStaff.map((u) => {
+                    const entry = cmplBalances[String(u.id)];
+                    const expired = Boolean(
+                      entry && entry.balance > 0 && entry.expires_at && new Date(entry.expires_at).getTime() <= Date.now()
+                    );
+                    return (
+                      <tr key={u.id}>
+                        <td className="px-4 py-3 font-semibold text-slate-800">{u.full_name || u.username}</td>
+                        <td className="px-4 py-3 text-slate-600">{u.role}</td>
+                        <td className="px-4 py-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={99}
+                            step={0.5}
+                            disabled={!canAllocateCmpl}
+                            value={cmplDrafts[String(u.id)] ?? ''}
+                            onChange={(e) =>
+                              setCmplDrafts((prev) => ({ ...prev, [String(u.id)]: e.target.value }))
+                            }
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm disabled:bg-slate-50"
+                          />
+                        </td>
+                        <td className={`px-4 py-3 text-sm ${expired ? 'text-rose-600 font-semibold' : 'text-slate-600'}`}>
+                          {!entry || entry.balance <= 0
+                            ? '—'
+                            : expired
+                              ? `Expired ${String(entry.expires_at).slice(0, 10)}`
+                              : String(entry.expires_at || '').slice(0, 10)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1682,6 +2175,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
       {/* =================================================================
           DECLARE HOLIDAYS MODAL (matching legacy-php/it_attendance.php)
          ================================================================= */}
+      {holidayToConfirm && (
+        <HolidayChangeModal
+          holiday={holidayToConfirm.holiday}
+          newDate={holidayToConfirm.updated?.holiday_date}
+          onConfirm={() =>
+            holidayToConfirm.updated
+              ? saveDeclaredHoliday(holidayToConfirm.holiday, holidayToConfirm.updated)
+              : handleDeleteDeclaredHoliday(holidayToConfirm.holiday)
+          }
+          onClose={() => setHolidayToConfirm(null)}
+        />
+      )}
+
       {showHolidayModal && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
@@ -1771,9 +2277,10 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
                 </button>
                 <button
                   type="submit"
+                  disabled={savingHolidays}
                   className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
                 >
-                  Save Holidays
+                  {savingHolidays ? 'Saving…' : 'Save Holidays'}
                 </button>
               </div>
             </form>
@@ -1935,12 +2442,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({ initialTab = 'st
 
 interface DeclaredHolidayRowProps {
   holiday: DeclaredHoliday;
+  canEdit: boolean;
   onUpdate: (updated: DeclaredHoliday) => void;
   onDelete: () => void;
 }
 
 const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
   holiday,
+  canEdit,
   onUpdate,
   onDelete,
 }) => {
@@ -1951,6 +2460,16 @@ const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
     setDateVal(holiday.holiday_date);
     setNameVal(holiday.holiday_name);
   }, [holiday.holiday_date, holiday.holiday_name]);
+
+  const changed = dateVal !== holiday.holiday_date || nameVal.trim() !== holiday.holiday_name;
+
+  if (!canEdit) {
+    return (
+      <div className="px-4 py-3 text-xs text-slate-700">
+        <strong>{holiday.holiday_date}</strong> · {holiday.holiday_name || 'Declared Holiday'}
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -1971,8 +2490,9 @@ const DeclaredHolidayRow: React.FC<DeclaredHolidayRowProps> = ({
         />
         <button
           type="button"
+          disabled={!changed}
           onClick={() => onUpdate({ holiday_date: dateVal, holiday_name: nameVal.trim() })}
-          className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition"
+          className="px-3 py-1.5 text-xs rounded-lg border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Update
         </button>

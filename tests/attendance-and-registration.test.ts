@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert';
 import { 
   normalizeAttendanceState, 
@@ -9,10 +9,11 @@ import { checkDateBlockingReasons } from '../src/lib/schedulingRules';
 import { normalizeRegistrationRecord } from '../src/lib/registrationService';
 
 describe('Specialist Attendance & Scheduler Integration', () => {
-  const todayStr = new Date().toISOString().split('T')[0];
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().split('T')[0];
+  // A fixed Wednesday that is not a holiday: with the real date these tests failed on Sundays and holidays.
+  const todayStr = '2026-12-16';
+  const tomorrowStr = '2026-12-17';
+  before(() => mock.timers.enable({ apis: ['Date'], now: new Date(`${todayStr}T12:00:00`) }));
+  after(() => mock.timers.reset());
 
   it('normalizes in_office attendance correctly', () => {
     const raw = {
@@ -108,12 +109,7 @@ describe('Specialist Attendance & Scheduler Integration', () => {
       specialistId: 2,
       attendanceRecords: [] // No record for tomorrow, perfectly fine!
     });
-    const tomorrowDay = new Date(tomorrowStr).getDay();
-    if (tomorrowDay === 0) {
-      assert.strictEqual(reason, 'Centre is closed on Sundays.');
-    } else {
-      assert.strictEqual(reason, null, 'Future date does not require same-day physical clock-in');
-    }
+    assert.strictEqual(reason, null, 'Future date does not require same-day physical clock-in');
   });
 
   it('records specialist attendance punch and immediately updates attendance map', async () => {

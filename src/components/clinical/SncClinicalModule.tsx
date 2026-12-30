@@ -6,11 +6,9 @@ import {
   FileSpreadsheet,
   FileText,
   History,
-  Lock,
   Plus,
   Printer,
   Trash2,
-  Unlock,
   Upload
 } from 'lucide-react';
 import {
@@ -35,22 +33,23 @@ import {
   readLocalRecords,
   STORAGE_KEYS,
   upsertLocalRecord,
-  writeLocalRecords
+  writeLocalRecords,
+  deleteLocalRecord
 } from '../../lib/departmentHelpers';
-import {
-  evaluateReportEditAccess,
-  loadReportEditRequests,
-  submitReportEditRequest
-} from '../../lib/reportEditAccess';
+import { saveReportRecord } from '../../lib/recordSync';
+import { isReportFinal } from '../../lib/reportEditAccess';
+import { findOwnReportForSession, isReportAuthor, resolveReportLink } from '../../lib/reportOwnership';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   ExtendedRegistration,
-  ReportEditRequestRecord,
   SncExerciseLogRow,
   SncInjuryScreeningFull,
   SncReportPayload
 } from '../../types';
 import { SncPrintView } from './SncPrintView';
+import { RECORD_SIDE_PANEL } from './RecordTopBar';
+import { ReportEditAccessBar, ReportSaveButtons } from './ReportEditAccessBar';
+import { useReportEdit } from './useReportEdit';
 import { ClinicalModuleProps } from './types';
 
 function createEmptyScreeningFull(): SncInjuryScreeningFull {
@@ -238,7 +237,6 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
   initialReportId,
   defaultView = 'entry',
   isReadOnly: propReadOnly = false,
-  onSessionCompleted,
   onNotify
 }) => {
   const [activeTab, setActiveTab] = useState<'entry' | 'report' | 'analytics'>(
@@ -265,21 +263,18 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
   const [fullReportPage, setFullReportPage] = useState(1);
   const [printOpen, setPrintOpen] = useState(false);
 
-  // Edit lock state in Report View
-  const [editRequests, setEditRequests] = useState<ReportEditRequestRecord[]>([]);
-  useEffect(() => {
-    loadReportEditRequests().then(setEditRequests);
-  }, []);
-
-  const editAccess = evaluateReportEditAccess(
-    form.id,
-    true,
-    Boolean(form.specialist_free_edit_used),
-    editRequests,
-    'snc_report'
-  );
-  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
-  const [unlockReason, setUnlockReason] = useState('');
+  // Draft, locked, or open for one approved edit. The same on every tab.
+  const reportEdit = useReportEdit<SncReportPayload>({
+    contextType: 'snc_report',
+    report: form,
+    specialistId,
+    readOnly: propReadOnly,
+    form,
+    setForm,
+    fromVersion: (row) => normalizeLoadedSnc((row.record_payload || row) as SncReportPayload)
+  });
+  const { access } = reportEdit;
+  const isReadOnly = !access.canEdit;
 
   useEffect(() => {
     const all = readLocalRecords<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, []);
@@ -290,19 +285,19 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
 
     const target = initialReportId
       ? athReports.find((r) => Number(r.id) === Number(initialReportId))
-      : undefined;
+      : findOwnReportForSession(
+          athReports.filter((r) => !r.is_completed),
+          sessionAllocationId,
+          specialistId
+        );
     if (target) {
       setForm(normalizeLoadedSnc(target));
     } else {
       setForm(createBlankSncReport(athlete, specialistId, specialistName, departmentId));
     }
-  }, [athlete, specialistId, specialistName, departmentId, initialReportId]);
+  }, [athlete, specialistId, specialistName, departmentId, sessionAllocationId, initialReportId]);
 
   const isReportViewMode = activeTab === 'report';
-  const canEditInReportView = editAccess.canEdit;
-  const requestPending = editAccess.hasPendingRequest;
-  const isReadOnly = propReadOnly || (isReportViewMode && Boolean(form.id) && !canEditInReportView);
-
   const isSectionVisible = (id: string) => (form.visible_sections || []).includes(id);
 
   const toggleSection = (id: string) => {
@@ -352,12 +347,23 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
     });
   };
 
+  const canDeleteReport = (report?: SncReportPayload) =>
+    !propReadOnly && Boolean(report) && isReportAuthor(report, specialistId) && !isReportFinal('snc_report', report);
+
+  const startNewReport = () => {
+    setForm(createBlankSncReport(athlete, specialistId, specialistName, departmentId));
+    setDurationManuallyEdited(false);
+    setActiveTab('entry');
+  };
+
   const handleDeleteHistory = (id?: number) => {
     if (!id) return;
-    if (!window.confirm('Delete this S&C session report from history?')) return;
-    const all = readLocalRecords<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, []);
-    const remainingAll = all.filter((r) => Number(r.id) !== Number(id));
-    writeLocalRecords(STORAGE_KEYS.SNC_REPORTS, remainingAll);
+    if (!canDeleteReport(reports.find((r) => Number(r.id) === Number(id)))) {
+      onNotify?.('You can delete only your own drafts.', 'warning');
+      return;
+    }
+    if (!window.confirm('Delete this S&C draft?')) return;
+    const remainingAll = deleteLocalRecord<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, id);
     const athRemaining = remainingAll
       .filter((r) => Number(r.athlete_id) === Number(athlete.id))
       .sort((a, b) => (b.session_date || '').localeCompare(a.session_date || ''));
@@ -365,7 +371,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
     if (form.id === id) {
       setForm(createBlankSncReport(athlete, specialistId, specialistName, departmentId));
     }
-    onNotify?.('Deleted S&C session report.', 'info');
+    onNotify?.('Draft deleted.', 'info');
   };
 
   // CSV / TSV Import matching legacy ajax_import_snc_reports.php aliases
@@ -465,17 +471,19 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
     reader.readAsText(file);
   };
 
-  const buildPayloadForSave = (markCompleted: boolean, isEditSave = false): SncReportPayload => {
+  const buildPayloadForSave = (markCompleted: boolean): SncReportPayload => {
     const mins = Math.max(1, Math.min(360, Number(form.duration_mins || 60)));
     const rpe = Math.max(1, Math.min(10, Number(form.session_rpe || 1)));
     const computedLoad = mins * rpe;
+    const link = resolveReportLink(form, { sessionAllocationId, departmentId });
     return {
       ...form,
       id: form.id || Date.now(),
       athlete_id: athlete.id,
       specialist_id: specialistId,
       specialist_name: form.signature_name || specialistName,
-      department_id: departmentId,
+      department_id: link.departmentId,
+      appointment_id: link.appointmentId,
       duration_mins: mins,
       session_rpe: rpe,
       session_load: computedLoad,
@@ -495,12 +503,15 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
         notes: form.screening_full?.summary || ''
       },
       is_completed: markCompleted || form.is_completed,
-      specialist_free_edit_used: isEditSave ? true : form.specialist_free_edit_used,
       created_at: form.created_at || new Date().toISOString()
     };
   };
 
-  const handleSave = async (markCompleted: boolean, isEditSave = false) => {
+  const handleSave = async (markCompleted: boolean) => {
+    if (isReadOnly) {
+      onNotify?.('This report cannot be changed now.', 'warning');
+      return;
+    }
     if (!form.training_type) {
       onNotify?.('Please select Training type in Session summary (required for save).', 'warning');
       return;
@@ -516,33 +527,30 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
 
     setSaving(true);
     try {
-      const payload = buildPayloadForSave(markCompleted, isEditSave);
-      const updated = upsertLocalRecord<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, payload)
+      const isEdit = access.isFinal;
+      const payload = buildPayloadForSave(markCompleted);
+      const refused = await saveReportRecord(STORAGE_KEYS.SNC_REPORTS, payload);
+      if (refused) {
+        onNotify?.(`Report not saved: ${refused}`, 'warning');
+        return;
+      }
+      const updated = readLocalRecords<SncReportPayload>(STORAGE_KEYS.SNC_REPORTS, [])
         .filter((r) => Number(r.athlete_id) === Number(athlete.id))
         .sort((a, b) => (b.session_date || '').localeCompare(a.session_date || ''));
       setReports(updated);
       setForm(normalizeLoadedSnc(payload));
+      reportEdit.reload();
 
-      if (isSupabaseConfigured && sessionAllocationId) {
-        try {
-          await supabase
-            .from('session_allocations')
-            .update({ status: 'completed' })
-            .eq('id', sessionAllocationId);
-        } catch {
-          // Best effort
-        }
-      }
-
-      onSessionCompleted?.();
       onNotify?.(
-        isEditSave
-          ? 'S&C report updated. Free self-service edit is now locked.'
-          : 'S&C Session Report saved cleanly.',
+        isEdit
+          ? 'New version saved. The report is locked again.'
+          : markCompleted
+          ? 'Final report saved and locked.'
+          : 'Draft saved. You can carry on with it later.',
         'success'
       );
 
-      if (markCompleted && !isEditSave) {
+      if (markCompleted && !isEdit) {
         setFullReportModalOpen(true);
       }
     } finally {
@@ -767,9 +775,6 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
         <div className="rounded-3xl bg-slate-950 text-slate-100 p-6 space-y-6 border border-slate-800 shadow-xl">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-800 pb-4">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-sky-400">
-                Legacy #analytics-view · ajax_get_snc_analytics.php
-              </p>
               <h3 className="text-lg font-black text-white">Progress Analytics Telemetry</h3>
             </div>
             <div className="flex flex-wrap items-end gap-3 text-xs">
@@ -951,21 +956,14 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
       {activeTab !== 'analytics' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Reports History Sidebar (#snc-history-sidebar) */}
-          <aside className="lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print">
+          <aside className={`lg:col-span-4 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3 no-print ${RECORD_SIDE_PANEL}`}>
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                  Legacy #snc-history-sidebar
-                </p>
                 <h3 className="text-base font-black text-slate-900">Reports history</h3>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setForm(createBlankSncReport(athlete, specialistId, specialistName, departmentId));
-                  setDurationManuallyEdited(false);
-                  setActiveTab('entry');
-                }}
+                onClick={startNewReport}
                 className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-black"
               >
                 + New Session
@@ -977,7 +975,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
                 No S&amp;C session reports recorded yet.
               </p>
             ) : (
-              <div className="space-y-2 max-h-[620px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[620px] lg:max-h-none overflow-y-auto pr-1">
                 {reports.map((rep, idx) => {
                   const isCurrent = rep.id && rep.id === form.id;
                   return (
@@ -1014,14 +1012,16 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
                             View report
                           </button>
                         )}
+                        {canDeleteReport(rep) && (
                         <button
                           type="button"
                           onClick={() => handleDeleteHistory(rep.id)}
                           className="p-1 text-rose-500 hover:bg-rose-50 rounded"
-                          title="Delete S&C report"
+                          title="Delete draft"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1032,38 +1032,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
 
           {/* Main Assessment Sheet (#snc-assessment-root) */}
           <div className="lg:col-span-8 space-y-5">
-            {/* Report View Lock Status Banner */}
-            {isReportViewMode && form.id && (
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs">
-                  {canEditInReportView ? (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-black flex items-center gap-1">
-                      <Unlock className="w-3.5 h-3.5" />
-                      {form.specialist_free_edit_used
-                        ? 'Unlocked via IT Grant — save when done'
-                        : 'Edit mode — save when done (1 free edit available)'}
-                    </span>
-                  ) : requestPending ? (
-                    <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-black flex items-center gap-1">
-                      <Lock className="w-3.5 h-3.5" /> Edit request pending IT review
-                    </span>
-                  ) : (
-                    <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-black flex items-center gap-1">
-                      <Lock className="w-3.5 h-3.5" /> Read-only Report (Locked)
-                    </span>
-                  )}
-                </div>
-                {!canEditInReportView && !requestPending && (
-                  <button
-                    type="button"
-                    onClick={() => setUnlockModalOpen(true)}
-                    className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black"
-                  >
-                    Request edit access
-                  </button>
-                )}
-              </div>
-            )}
+            <ReportEditAccessBar {...reportEdit.bar} onNew={propReadOnly ? undefined : startNewReport} />
 
             <fieldset disabled={isReadOnly} className="space-y-6 border-0 m-0 min-w-0">
               {/* #section-basic: Basic Information + Session Summary */}
@@ -2254,35 +2223,12 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
             {/* Bottom Action Bar matching snc_session_report.php */}
             {!isReadOnly && (
               <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-end gap-3 shadow-sm">
-                {isReportViewMode && form.id ? (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleSave(true, true)}
-                    className="px-5 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black"
-                  >
-                    Save Report
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => handleSave(false, false)}
-                      className="px-5 py-2.5 rounded-xl bg-[#005af5] hover:bg-blue-700 text-white text-xs font-black"
-                    >
-                      Save Session Report
-                    </button>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => handleSave(true, false)}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4" /> Complete Treatment and Generate Report
-                    </button>
-                  </>
-                )}
+                <ReportSaveButtons
+                  access={access}
+                  saving={saving}
+                  onDraft={() => handleSave(false)}
+                  onFinal={() => handleSave(true)}
+                />
               </div>
             )}
           </div>
@@ -2296,7 +2242,7 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-sky-600">
-                  Legacy #modalSncFullReport · Centre for Sports Science
+                  Centre for Sports Science
                 </p>
                 <h3 className="text-xl font-black text-slate-900">
                   Strength &amp; Conditioning Longitudinal Report — {athlete.full_name}
@@ -2409,56 +2355,12 @@ export const SncClinicalModule: React.FC<ClinicalModuleProps> = ({
         </div>
       )}
 
-      {/* Request IT Edit Access Modal */}
-      {unlockModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <h3 className="text-base font-black text-slate-900">Request S&amp;C Edit Access</h3>
-            <textarea
-              rows={3}
-              value={unlockReason}
-              onChange={(e) => setUnlockReason(e.target.value)}
-              placeholder="Explain why this finalized S&C report needs unlocking..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setUnlockModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await submitReportEditRequest({
-                    context_type: 'snc_report',
-                    context_id: form.id || 0,
-                    requester_staff_id: specialistId,
-                    requester_name: specialistName,
-                    subject: 'S&C Report Edit Access Request',
-                    description: unlockReason || 'Requested S&C report amendment'
-                  });
-                  if (res.record) setEditRequests((prev) => [res.record!, ...prev]);
-                  setUnlockModalOpen(false);
-                  onNotify?.('Edit access ticket sent to IT Administrator.', 'info');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#005af5] text-white text-xs font-black"
-              >
-                Submit Request
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Single A4 S&C Report Print Preview */}
       <SncPrintView
         open={printOpen}
         onClose={() => setPrintOpen(false)}
         athlete={athlete}
-        report={buildPayloadForSave(form.is_completed, false)}
+        report={buildPayloadForSave(form.is_completed)}
       />
     </div>
   );

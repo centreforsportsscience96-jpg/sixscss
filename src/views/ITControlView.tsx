@@ -13,12 +13,16 @@ import {
 } from 'lucide-react';
 import { normalizeSystemRole, useAuth } from '../context/AuthContext';
 import { loadAuditLogs, logAuditEvent } from '../lib/auditLogger';
-import { apiGetTableResult, apiInsertRecord, apiLoadAppSetting, apiSaveAppSetting, apiUpdateRecord } from '../lib/db';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { SystemAuditLog } from '../types';
+import { apiGetTableResult, apiInsertRecord, apiUpdateRecord, authFetch } from '../lib/db';
+import { isClinicalSpecialistRole, isSupabaseConfigured } from '../lib/supabase';
+import { roleRequiresDepartment } from '../lib/staffDepartments';
+import { useSpecialistStaff } from '../lib/useSpecialistStaff';
+import { saveSpecialistDepartments } from '../lib/departmentManagement';
+import { hodDepartmentIds } from '../lib/specialistScope';
+import { DepartmentPicker, DepartmentSelection, EMPTY_DEPARTMENT_SELECTION } from '../components/DepartmentPicker';
+import { SpecialistStaff, SystemAuditLog } from '../types';
 
 const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
-  { id: 'ams', label: 'AMS' },
   { id: 'appointment_requests', label: 'Booked Appointments' },
   { id: 'centre_head', label: 'Centre Head' },
   { id: 'counsellor', label: 'Counsellor' },
@@ -27,7 +31,30 @@ const LEGACY_IT_PERMISSIONS: Array<{ id: string; label: string }> = [
   { id: 'people_allocated_to_department', label: 'People Allocated to the Department' },
 ];
 
-const USER_PERMISSIONS_SETTING_KEY = 'it_user_permissions';
+/** Per-user permissions live in public.user_permissions (legacy user_permissions), via /api/permissions. */
+async function fetchPermissionMap(): Promise<Record<string, string[]> | null> {
+  try {
+    const res = await authFetch('/api/permissions');
+    const data = await res.json().catch(() => null);
+    return res.ok && data?.success ? (data.map as Record<string, string[]>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function savePermissionsFor(userId: string, permissions: string[]): Promise<{ success: boolean; message?: string }> {
+  try {
+    const res = await authFetch(`/api/permissions/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ permissions }),
+    });
+    const data = await res.json().catch(() => null);
+    return { success: Boolean(res.ok && data?.success), message: data?.message };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Could not reach the server.' };
+  }
+}
 
 interface StoppedSessionQueueRow {
   id: number;
@@ -91,6 +118,7 @@ export const ITControlView: React.FC = () => {
     usersList,
     rolesList,
     branchesList,
+    departmentsList,
     createUser,
     updateUser,
     deleteUser,
@@ -133,14 +161,7 @@ export const ITControlView: React.FC = () => {
   }, [rolesList]);
 
   // User permissions map stored per user ID
-  const [userPermissionsMap, setUserPermissionsMap] = useState<Record<string, string[]>>(() => {
-    try {
-      const saved = localStorage.getItem('sixs_it_user_permissions');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [userPermissionsMap, setUserPermissionsMap] = useState<Record<string, string[]>>({});
 
   // Stopped sessions recovery queue
   const [stoppedQueue, setStoppedQueue] = useState<StoppedSessionQueueRow[]>([]);
@@ -153,7 +174,10 @@ export const ITControlView: React.FC = () => {
   const [newUserBranchId, setNewUserBranchId] = useState<number>(branchesList[0]?.id || 1);
   const [newUserPassword, setNewUserPassword] = useState('');
   const [newUserPerms, setNewUserPerms] = useState<string[]>([]);
+  const [newUserDepts, setNewUserDepts] = useState(EMPTY_DEPARTMENT_SELECTION);
   const [isCreatingUser, setIsCreatingUser] = useState(false);
+  // Shown beside the Create user button: the page banner is far above this form.
+  const [createResult, setCreateResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   // All users filter & search (legacy lines 558-616 & 856-884)
   const [roleFilter, setRoleFilter] = useState('');
@@ -163,6 +187,16 @@ export const ITControlView: React.FC = () => {
   // Modals: Reset password, Edit permissions, Package Add/Edit
   const [resetPwdModal, setResetPwdModal] = useState<{ userId: string; username: string } | null>(null);
   const [resetPwdValue, setResetPwdValue] = useState('');
+  const { staffList, mappings, loaded: staffLoaded, failed: staffFailed, reload: reloadStaff } = useSpecialistStaff();
+  const staffByAccount = useMemo(() => new Map(staffList.map((s) => [s.account_id, s])), [staffList]);
+  const [editDeptModal, setEditDeptModal] = useState<{
+    staff: SpecialistStaff;
+    label: string;
+    role: string;
+    value: DepartmentSelection;
+  } | null>(null);
+  const [savingDepts, setSavingDepts] = useState(false);
+  const [editDeptError, setEditDeptError] = useState('');
   const [editPermModal, setEditPermModal] = useState<{ userId: string; label: string; perms: string[] } | null>(null);
 
   // Master Data (Packages) state
@@ -187,23 +221,18 @@ export const ITControlView: React.FC = () => {
     setErrorMsg('');
   };
 
-  const getEffectivePermsForUser = (u: { id: string; ams_permission?: boolean; centre_head_permission?: boolean }): string[] => {
+  const getEffectivePermsForUser = (u: { id: string; centre_head_permission?: boolean }): string[] => {
     const stored = userPermissionsMap[u.id];
     if (Array.isArray(stored)) return stored;
     const derived: string[] = [];
-    if (u.ams_permission) derived.push('ams');
     if (u.centre_head_permission) derived.push('centre_head');
     return derived;
   };
 
-  const persistUserPermsMap = async (nextMap: Record<string, string[]>) => {
-    setUserPermissionsMap(nextMap);
-    try {
-      localStorage.setItem('sixs_it_user_permissions', JSON.stringify(nextMap));
-    } catch {
-      // Ignore storage quota issues
-    }
-    await apiSaveAppSetting(USER_PERMISSIONS_SETTING_KEY, nextMap);
+  const persistUserPerms = async (userId: string, perms: string[]) => {
+    const res = await savePermissionsFor(userId, perms);
+    if (res.success) setUserPermissionsMap((prev) => ({ ...prev, [userId]: perms }));
+    return res;
   };
 
   const loadRevokeQueue = async () => {
@@ -252,14 +281,12 @@ export const ITControlView: React.FC = () => {
     let active = true;
     const bootstrap = async () => {
       const [permsSetting, logs, attRes] = await Promise.all([
-        apiLoadAppSetting<Record<string, string[]>>(USER_PERMISSIONS_SETTING_KEY),
+        fetchPermissionMap(),
         loadAuditLogs(50),
         apiGetTableResult<any>('staff_attendance', { orderBy: 'created_at', ascending: false }),
       ]);
       if (!active) return;
-      if (permsSetting.success && permsSetting.found && permsSetting.value && typeof permsSetting.value === 'object') {
-        setUserPermissionsMap(permsSetting.value);
-      }
+      if (permsSetting) setUserPermissionsMap(permsSetting);
       setAuditLogs(logs);
       if (attRes.success) setAttendanceRows(attRes.data || []);
       await Promise.all([loadRevokeQueue(), loadPackages()]);
@@ -331,27 +358,40 @@ export const ITControlView: React.FC = () => {
   const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearFeedback();
+    setCreateResult(null);
+    const showError = (text: string) => setCreateResult({ ok: false, text });
+    const showSuccess = (text: string) => setCreateResult({ ok: true, text });
 
     const fullName = newUserName.trim();
     const emailInput = newUserEmail.trim();
     if (!fullName || !emailInput || !newUserRole || !newUserPassword) {
-      setErrorMsg('Fill Name, Email, Role, and Password.');
+      showError('Fill Name, Email, Role, and Password.');
+      return;
+    }
+    // A plain username (no @) gets our own domain; either way the result must be a real address.
+    const email = (emailInput.includes('@') ? emailInput : `${emailInput}@sixscss.com`).toLowerCase();
+    if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) {
+      showError(`"${emailInput}" is not a valid email. Type a full email with no spaces, like name@gmail.com.`);
       return;
     }
     if (newUserPassword.trim().length < 6) {
-      setErrorMsg('Password must be at least 6 characters long.');
+      showError('Password must be at least 6 characters long.');
+      return;
+    }
+    const isClinical = isClinicalSpecialistRole(newUserRole);
+    if (roleRequiresDepartment(newUserRole) && newUserDepts.ids.length === 0) {
+      showError(`Choose at least one department for this ${newUserRole}.`);
       return;
     }
 
     setIsCreatingUser(true);
     try {
       const branch = branchesList.find((b) => b.id === Number(newUserBranchId)) || branchesList[0];
-      const amsEnabled = newUserPerms.includes('ams');
       const centreHeadEnabled = newUserPerms.includes('centre_head') || newUserRole === 'Centre Head';
 
       const res = await createUser({
         username: emailInput,
-        email: emailInput.includes('@') ? emailInput : `${emailInput}@sixscss.com`,
+        email,
         full_name: fullName,
         role: newUserRole,
         password: newUserPassword.trim(),
@@ -359,21 +399,28 @@ export const ITControlView: React.FC = () => {
         branch_name: branch?.name || 'Bengaluru - Main High Performance Centre',
         is_active: true,
         is_locked: false,
-        ams_permission: amsEnabled,
         centre_head_permission: centreHeadEnabled,
+        department_ids: isClinical ? newUserDepts.ids : [],
+        primary_department_id: isClinical ? newUserDepts.primaryId : undefined,
       });
 
       if (!res.success || !res.user) {
-        setErrorMsg(res.message || 'Could not create user.');
+        showError(res.message || 'Could not create user.');
         return;
       }
 
       if (newUserPerms.length > 0) {
-        const nextMap = { ...userPermissionsMap, [res.user.id]: newUserPerms };
-        await persistUserPermsMap(nextMap);
+        const permRes = await persistUserPerms(res.user.id, newUserPerms);
+        if (!permRes.success) {
+          showError(`User created, but permissions were not saved: ${permRes.message || 'unknown error'}`);
+          return;
+        }
       }
 
-      setSuccessMsg(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      if (res.warning) showError(res.warning);
+      else showSuccess(`User created: ${fullName} (${res.user.email || emailInput}) as ${newUserRole}.`);
+      setNewUserDepts(EMPTY_DEPARTMENT_SELECTION);
+      void reloadStaff();
       setNewUserName('');
       setNewUserEmail('');
       setNewUserRole('Specialist');
@@ -413,6 +460,7 @@ export const ITControlView: React.FC = () => {
         reason: `System role changed for ${targetUser.full_name} (@${targetUser.username}) from ${prevRole} to ${nextRole}`,
       });
       setAuditLogs((prev) => [log, ...prev]);
+      void reloadStaff();
       setSuccessMsg(`Role updated for ${targetUser.full_name}: ${prevRole} -> ${nextRole}.`);
     } finally {
       setUpdatingRoleUserId(null);
@@ -473,13 +521,13 @@ export const ITControlView: React.FC = () => {
     if (!editPermModal) return;
     clearFeedback();
 
-    const nextMap = { ...userPermissionsMap, [editPermModal.userId]: editPermModal.perms };
-    await persistUserPermsMap(nextMap);
-
-    const res = await updateUser(editPermModal.userId, {
-      ams_permission: editPermModal.perms.includes('ams'),
-      centre_head_permission: editPermModal.perms.includes('centre_head'),
-    });
+    const res = await persistUserPerms(editPermModal.userId, editPermModal.perms);
+    if (res.success) {
+      // Keep the in-memory user list in step (the database syncs the centre-head flag itself).
+      await updateUser(editPermModal.userId, {
+        centre_head_permission: editPermModal.perms.includes('centre_head'),
+      });
+    }
 
     if (!res.success) {
       setErrorMsg(res.message || 'Could not save permissions.');
@@ -488,6 +536,48 @@ export const ITControlView: React.FC = () => {
 
     setSuccessMsg(`Permissions saved for ${editPermModal.label}.`);
     setEditPermModal(null);
+  };
+
+  const handleSaveDepartments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editDeptModal || savingDepts) return;
+    clearFeedback();
+    setEditDeptError('');
+    const { staff, label, value } = editDeptModal;
+    if (roleRequiresDepartment(editDeptModal.role) && value.ids.length === 0) {
+      setEditDeptError('Choose at least one department.');
+      return;
+    }
+
+    setSavingDepts(true);
+    try {
+      // Needed to tell IT which bookings are left behind when a department is removed
+      const removing = (staff.mapped_department_ids || []).some((id) => !value.ids.includes(id));
+      const sessionsRes = removing ? await apiGetTableResult<any>('session_allocations') : null;
+      const { affectedUpcomingCount } = await saveSpecialistDepartments({
+        staff,
+        department_ids: value.ids,
+        primary_department_id: value.primaryId,
+        hod_department_ids: value.hodIds,
+        departments: departmentsList,
+        allSessions: sessionsRes?.data || [],
+        actor_name: user?.full_name || role,
+        actor_role: role,
+      });
+      setEditDeptModal(null);
+      setSuccessMsg(
+        `Departments saved for ${label}.` +
+          (affectedUpcomingCount > 0
+            ? ` ${affectedUpcomingCount} upcoming appointment(s) in a removed department are still booked with them and may need reassigning.`
+            : '') +
+          (sessionsRes && !sessionsRes.success ? ' Upcoming appointments could not be checked.' : '')
+      );
+    } catch (err: any) {
+      setEditDeptError(err?.message || 'Could not save the departments.');
+    } finally {
+      await reloadStaff().catch(() => undefined);
+      setSavingDepts(false);
+    }
   };
 
   const handleDeleteAccount = (userId: string, fullName: string) => {
@@ -864,6 +954,15 @@ export const ITControlView: React.FC = () => {
                 </div>
               </div>
 
+              {isClinicalSpecialistRole(newUserRole) && (
+                <DepartmentPicker
+                  departments={departmentsList}
+                  value={newUserDepts}
+                  onChange={setNewUserDepts}
+                  required={roleRequiresDepartment(newUserRole)}
+                />
+              )}
+
               <div>
                 <label className="block text-slate-500 text-sm mb-2">Permissions</label>
                 <div className="flex flex-wrap gap-3">
@@ -897,6 +996,18 @@ export const ITControlView: React.FC = () => {
               >
                 {isCreatingUser ? 'Creating...' : 'Create user'}
               </button>
+              {createResult && (
+                <p
+                  role={createResult.ok ? 'status' : 'alert'}
+                  className={`px-4 py-3 rounded-lg border text-sm font-medium ${
+                    createResult.ok
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {createResult.text}
+                </p>
+              )}
             </form>
           </div>
 
@@ -910,7 +1021,7 @@ export const ITControlView: React.FC = () => {
                 </span>
               </div>
               <p className="text-slate-500 text-sm mt-1 mb-4">
-                Reset password, suspend, or edit permissions.
+                Set departments, reset password, suspend, or edit permissions.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex items-center gap-2">
@@ -954,6 +1065,7 @@ export const ITControlView: React.FC = () => {
                   <tr>
                     <th className="p-3 font-medium">User</th>
                     <th className="p-3 font-medium">Role</th>
+                    <th className="p-3 font-medium">Departments</th>
                     <th className="p-3 font-medium">Branch</th>
                     <th className="p-3 font-medium text-right">Actions</th>
                   </tr>
@@ -962,6 +1074,10 @@ export const ITControlView: React.FC = () => {
                   {filteredUsers.map((u) => {
                     const displayName = u.full_name || u.username;
                     const effectivePerms = getEffectivePermsForUser(u);
+                    const staff = staffByAccount.get(String(u.id));
+                    const staffDepts = departmentsList
+                      .filter((d) => staff?.mapped_department_ids?.includes(Number(d.id)))
+                      .sort((a, b) => Number(b.id === staff?.primary_department_id) - Number(a.id === staff?.primary_department_id));
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/80">
                         <td className="p-3">
@@ -994,6 +1110,55 @@ export const ITControlView: React.FC = () => {
                               </option>
                             ))}
                           </select>
+                        </td>
+                        <td className="p-3">
+                          {!isClinicalSpecialistRole(u.role) ? (
+                            <span className="text-xs text-slate-400">Not needed</span>
+                          ) : !staffLoaded ? (
+                            <span className="text-xs text-slate-400">Loading…</span>
+                          ) : staffFailed ? (
+                            <span className="text-xs text-rose-600">Could not load</span>
+                          ) : !staff ? (
+                            <span className="text-xs text-slate-400">Inactive user</span>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1.5 max-w-xs">
+                              {staffDepts.map((d) => (
+                                <span
+                                  key={d.id}
+                                  className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium"
+                                >
+                                  {d.name}
+                                  {staffDepts.length > 1 && d.id === staff.primary_department_id && ' (primary)'}
+                                  {hodDepartmentIds(mappings, staff.id).includes(Number(d.id)) && (
+                                    <b className="ml-1 text-amber-700">HOD</b>
+                                  )}
+                                </span>
+                              ))}
+                              {staffDepts.length === 0 && (
+                                <span className="text-xs font-medium text-amber-700">None: cannot be booked</span>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Edit departments for ${displayName}`}
+                                onClick={() => {
+                                  setEditDeptError('');
+                                  setEditDeptModal({
+                                    staff,
+                                    label: displayName,
+                                    role: u.role,
+                                    value: {
+                                      ids: staff.mapped_department_ids || [],
+                                      primaryId: staff.primary_department_id,
+                                      hodIds: hodDepartmentIds(mappings, staff.id),
+                                    },
+                                  });
+                                }}
+                                className="text-xs font-semibold text-blue-600 hover:underline"
+                              >
+                                {staffDepts.length > 0 ? 'Edit' : 'Add'}
+                              </button>
+                            </div>
+                          )}
                         </td>
                         <td className="p-3">
                           <select
@@ -1323,6 +1488,46 @@ export const ITControlView: React.FC = () => {
       {/* =================================================================== */}
       {/* MODAL 2: EDIT PERMISSIONS                                           */}
       {/* =================================================================== */}
+      {editDeptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-departments-title"
+            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6"
+          >
+            <h3 id="edit-departments-title" className="text-lg font-bold text-[#0a192f] mb-1">Edit departments</h3>
+            <p className="text-slate-500 text-sm mb-4">User: {editDeptModal.label}</p>
+            <form onSubmit={handleSaveDepartments} className="space-y-5">
+              <DepartmentPicker
+                departments={departmentsList}
+                value={editDeptModal.value}
+                onChange={(value) => setEditDeptModal((cur) => (cur ? { ...cur, value } : null))}
+                required={roleRequiresDepartment(editDeptModal.role)}
+              />
+              {editDeptError && <p role="alert" className="text-sm text-rose-700">{editDeptError}</p>}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingDepts}
+                  onClick={() => setEditDeptModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDepts}
+                  className="px-4 py-2 bg-[#005af5] hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-medium"
+                >
+                  {savingDepts ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {editPermModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md p-6">
